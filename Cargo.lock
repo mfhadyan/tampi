@@ -1161,6 +1161,7 @@ dependencies = [
  "image_hasher",
  "imageproc",
  "kamadak-exif",
+ "libc",
  "ort",
  "rayon",
  "serde",
@@ -1168,6 +1169,7 @@ dependencies = [
  "tempfile",
  "thiserror",
  "walkdir",
+ "windows-sys",
 ]
 
 [[package]]
