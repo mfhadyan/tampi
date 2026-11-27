@@ -5,7 +5,7 @@ use std::panic::AssertUnwindSafe;
 use std::path::Path;
 
 use image::imageops::{self, FilterType};
-use image::{DynamicImage, ImageDecoder, ImageReader, Rgb, RgbImage};
+use image::{DynamicImage, ImageDecoder, ImageFormat, ImageReader, Rgb, RgbImage};
 
 use crate::{Error, Result};
 
@@ -36,6 +36,11 @@ pub fn fit_within(w: u32, h: u32, max_side: u32) -> (u32, u32) {
 /// onto white. Decoder errors and decoder panics both become
 /// [`Error::Decode`].
 pub fn load_rgb(bytes: &[u8]) -> Result<RgbImage> {
+    // The JPEG decoder fills a cut-off scan with grey instead of failing, so an
+    // interrupted copy would pass as a valid photo. Require the EOI marker.
+    if image::guess_format(bytes).is_ok_and(|f| f == ImageFormat::Jpeg) && !jpeg_is_complete(bytes) {
+        return Err(Error::Decode("truncated JPEG: no end-of-image marker".into()));
+    }
     match std::panic::catch_unwind(AssertUnwindSafe(|| load_rgb_inner(bytes))) {
         Ok(Ok(img)) => Ok(img),
         Ok(Err(e)) => Err(Error::Decode(e.to_string())),
@@ -46,6 +51,65 @@ pub fn load_rgb(bytes: &[u8]) -> Result<RgbImage> {
                 .or_else(|| panic.downcast_ref::<String>().cloned())
                 .unwrap_or_else(|| "decoder panicked".to_string());
             Err(Error::Decode(format!("decoder panicked: {msg}")))
+        }
+    }
+}
+
+/// Walk the JPEG marker segments from SOI and report whether an EOI marker is
+/// reached before the data ends. Entropy-coded data after each SOS is skipped
+/// by its byte-stuffing rules (`FF 00`, `FF D0..D7` and fill `FF`s are not
+/// markers), so bytes after EOI, such as camera trailers, are never examined.
+fn jpeg_is_complete(bytes: &[u8]) -> bool {
+    const SOS: u8 = 0xDA;
+    const EOI: u8 = 0xD9;
+    let len = bytes.len();
+    if len < 4 || bytes[0] != 0xFF || bytes[1] != 0xD8 {
+        return false;
+    }
+    let mut i = 2;
+    loop {
+        // Expect a marker: one or more 0xFF fill bytes, then the marker code.
+        if i >= len || bytes[i] != 0xFF {
+            return false;
+        }
+        while i < len && bytes[i] == 0xFF {
+            i += 1;
+        }
+        if i >= len {
+            return false;
+        }
+        let marker = bytes[i];
+        i += 1;
+        match marker {
+            EOI => return true,
+            0x01 | 0xD0..=0xD8 => continue, // standalone markers carry no length
+            _ => {
+                if i + 2 > len {
+                    return false;
+                }
+                let seg_len = u16::from_be_bytes([bytes[i], bytes[i + 1]]) as usize;
+                if seg_len < 2 || i + seg_len > len {
+                    return false;
+                }
+                i += seg_len;
+                if marker == SOS {
+                    // Skip entropy-coded data up to the next real marker.
+                    loop {
+                        if i + 1 >= len {
+                            return false;
+                        }
+                        if bytes[i] == 0xFF {
+                            match bytes[i + 1] {
+                                0x00 | 0xD0..=0xD7 => i += 2,
+                                0xFF => i += 1,
+                                _ => break,
+                            }
+                        } else {
+                            i += 1;
+                        }
+                    }
+                }
+            }
         }
     }
 }
@@ -129,6 +193,22 @@ mod tests {
         assert!(matches!(decode_bytes(&edge("not_an_image.jpg")), Err(Error::Decode(_))));
         assert!(matches!(decode_bytes(&edge("empty.jpg")), Err(Error::Decode(_))));
         let _ = decode_bytes(&edge("truncated.jpg")); // Ok or Err, but it must return
+    }
+
+    #[test]
+    fn jpeg_cut_inside_the_scan_is_an_error() {
+        // An interrupted copy: headers intact, image data cut at 60 %.
+        let full = jpeg_bytes(&scene(256, 256), 90);
+        let cut = &full[..full.len() * 6 / 10];
+        assert!(matches!(decode_bytes(cut), Err(Error::Decode(m)) if m.contains("truncated")));
+    }
+
+    #[test]
+    fn jpeg_with_data_after_the_end_marker_still_decodes() {
+        // Some phones append a trailer after EOI; it may even contain marker-like bytes.
+        let mut bytes = jpeg_bytes(&scene(64, 64), 90);
+        bytes.extend_from_slice(b"\xFF\xDA\x00\x08trailer SEFT");
+        assert!(decode_bytes(&bytes).is_ok());
     }
 
     #[test]
