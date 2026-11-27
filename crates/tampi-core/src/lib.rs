@@ -2,6 +2,7 @@
 
 pub mod decode;
 pub mod error;
+pub mod features;
 pub mod scan;
 
 #[cfg(test)]
