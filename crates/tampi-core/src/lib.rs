@@ -10,6 +10,7 @@ pub mod pipeline;
 pub mod preprocess;
 pub mod report;
 pub mod scan;
+pub mod synth;
 
 #[cfg(test)]
 pub(crate) mod test_util;
