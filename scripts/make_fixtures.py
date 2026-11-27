@@ -7,9 +7,10 @@
   uv run scripts/make_fixtures.py edge <out_dir>
       Writes the synthetic edge-case files the Rust decode/feature tests use.
 
-  uv run scripts/make_fixtures.py source <photos_dir> <out_dir>
-      Prepares the owner's photos as src01.jpg, src02.jpg, ...: orientation
-      applied, at most 640 px, JPEG q90, all metadata (EXIF/GPS/ICC) removed.
+  uv run scripts/make_fixtures.py source <photos_dir> <out_dir> [--start N]
+      Prepares the owner's photos as src01.jpg, src02.jpg, ... (or from srcNN
+      with --start N, to append a set): orientation applied, at most 640 px,
+      JPEG q90, all metadata (EXIF/GPS/ICC) removed.
 
 Existing files are never overwritten.
 """
@@ -135,14 +136,14 @@ def _prepare_source(path: Path) -> bytes:
     return _encode(clean, "JPEG", quality=90)
 
 
-def cmd_source(photos_dir: Path, out_dir: Path) -> None:
+def cmd_source(photos_dir: Path, out_dir: Path, start: int) -> None:
     photos = sorted(p for p in photos_dir.iterdir() if p.is_file() and p.suffix.lower() in SOURCE_EXTENSIONS)
     if len(photos) < SOURCE_MIN_COUNT:
         sys.exit(f"need at least {SOURCE_MIN_COUNT} photos in {photos_dir}, found {len(photos)}")
-    if len(photos) > 99:
-        sys.exit(f"at most 99 photos are supported, found {len(photos)}")
+    if start < 1 or start + len(photos) - 1 > 99:
+        sys.exit(f"numbers src{start:02d}..src{start + len(photos) - 1:02d} do not fit in 01..99")
     out_dir.mkdir(parents=True, exist_ok=True)
-    targets = [out_dir / f"src{i:02d}.jpg" for i in range(1, len(photos) + 1)]
+    targets = [out_dir / f"src{i:02d}.jpg" for i in range(start, start + len(photos))]
     _refuse_existing(targets)
     for src, dst in zip(photos, targets):
         data = _prepare_source(src)
@@ -175,11 +176,12 @@ def main() -> None:
     source = sub.add_parser("source", help="prepare the owner's photos as source fixtures")
     source.add_argument("photos_dir", type=Path)
     source.add_argument("out_dir", type=Path)
+    source.add_argument("--start", type=int, default=1, help="number of the first srcNN.jpg (to append a set)")
     args = parser.parse_args()
     if args.command == "edge":
         cmd_edge(args.out_dir)
     elif args.command == "source":
-        cmd_source(args.photos_dir, args.out_dir)
+        cmd_source(args.photos_dir, args.out_dir, args.start)
 
 
 if __name__ == "__main__":

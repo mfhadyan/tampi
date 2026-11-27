@@ -17,3 +17,12 @@ Released under CC0 1.0 (public domain dedication).
 `source/` — photos by the project owner, license: CC0 unless the owner says otherwise.
 
 Prepared with `uv run scripts/make_fixtures.py source <photos_dir> fixtures/source`: orientation applied, at most 640 px, JPEG q90, all metadata (EXIF, GPS, ICC) removed, and the original file names are not kept.
+
+Two sets, each made of several shots per subject:
+
+- `src01`–`src23`: 5 house plants, portrait.
+- `src24`–`src44`: 5 small objects (a lamp, two sachets, marker pens), mostly landscape. Added with `--start 24`.
+
+Some photos show product packaging. The owner's CC0 covers the photographs; the brand names and packaging artwork in them remain the property of their owners.
+
+None of these images come from the ML dataset or the calibration set (SPEC §13).
