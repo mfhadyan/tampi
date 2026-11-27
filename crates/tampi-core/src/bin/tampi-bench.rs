@@ -70,6 +70,29 @@ fn parse_t_embed(s: &str) -> Result<f32, String> {
     if (-1.0..=1.0).contains(&v) { Ok(v) } else { Err(format!("{v} is not in [-1, 1]")) }
 }
 
+/// Canonical form of `p`, which may not exist yet: its nearest existing
+/// ancestor is canonicalized and the missing components are appended.
+fn resolve(p: &Path) -> Option<PathBuf> {
+    let abs = std::path::absolute(p).ok()?;
+    let mut existing = abs.as_path();
+    let mut missing = Vec::new();
+    while !existing.exists() {
+        missing.push(existing.file_name()?);
+        existing = existing.parent()?;
+    }
+    let mut resolved = std::fs::canonicalize(existing).ok()?;
+    resolved.extend(missing.iter().rev());
+    Some(resolved)
+}
+
+/// Whether `path` is `root` or lies under it.
+fn is_inside(path: &Path, root: &Path) -> bool {
+    match (resolve(path), std::fs::canonicalize(root)) {
+        (Some(p), Ok(r)) => p.starts_with(r),
+        _ => false,
+    }
+}
+
 fn default_model() -> PathBuf {
     std::env::var_os("TAMPI_MODEL").map(PathBuf::from).unwrap_or_else(|| Path::new("models").join("dinov3-vits16.onnx"))
 }
@@ -136,6 +159,18 @@ fn cmd_run(
     out: Option<PathBuf>,
 ) -> tampi_core::Result<()> {
     let started = Instant::now();
+    // Nothing writes inside a dataset root: a mistyped --out must never replace a photo.
+    if let Some(path) = &out
+        && is_inside(path, &root)
+    {
+        return Err(tampi_core::Error::Io {
+            path: path.clone(),
+            source: std::io::Error::new(
+                std::io::ErrorKind::InvalidInput,
+                "--out is inside the dataset root; write the report elsewhere",
+            ),
+        });
+    }
     let model = model.unwrap_or_else(default_model);
     let mut encoder = OnnxEncoder::new(&model, mode.intra_threads())?;
     eprintln!("model {} ({})", model.display(), encoder.model_id());
