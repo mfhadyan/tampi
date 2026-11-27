@@ -1,0 +1,59 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: test (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest]
+    env:
+      # Whether the gated DINOv3 weights can be used. Forks get no secret: they
+      # skip the model cache, the export and the model-backed tests. The token
+      # itself is passed only to the export step.
+      HAS_HF_TOKEN: ${{ secrets.HF_TOKEN != '' }}
+      CARGO_TERM_COLOR: always
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - uses: Swatinem/rust-cache@v2
+
+      - uses: astral-sh/setup-uv@v7
+
+      - name: Restore ONNX model
+        id: model-cache
+        if: env.HAS_HF_TOKEN == 'true'
+        uses: actions/cache@v6
+        with:
+          path: models/
+          key: onnx-${{ runner.os }}-${{ hashFiles('scripts/export_onnx.py') }}
+
+      - name: Export ONNX model
+        if: env.HAS_HF_TOKEN == 'true' && steps.model-cache.outputs.cache-hit != 'true'
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+        run: uv run scripts/export_onnx.py --out models/dinov3-vits16.onnx --fixtures fixtures/source
+
+      - name: Format
+        run: cargo fmt --all --check
+
+      - name: Clippy
+        run: cargo clippy --all-targets -- -D warnings
+
+      - name: Test
+        shell: bash
+        run: |
+          if [ "$HAS_HF_TOKEN" = "true" ]; then export TAMPI_REQUIRE_MODEL=1; fi
+          cargo test --all-targets
