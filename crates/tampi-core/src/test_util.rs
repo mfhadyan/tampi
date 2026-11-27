@@ -30,7 +30,7 @@ pub fn scene(w: u32, h: u32) -> RgbImage {
 /// Black/white squares of `cell` px; the top-left square is white.
 pub fn checker(w: u32, h: u32, cell: u32) -> RgbImage {
     RgbImage::from_fn(w, h, |x, y| {
-        if ((x / cell) + (y / cell)) % 2 == 0 {
+        if ((x / cell) + (y / cell)).is_multiple_of(2) {
             Rgb([255, 255, 255])
         } else {
             Rgb([0, 0, 0])
