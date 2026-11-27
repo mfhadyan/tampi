@@ -11,3 +11,9 @@ uv run scripts/make_fixtures.py edge fixtures/edge
 ```
 
 Released under CC0 1.0 (public domain dedication).
+
+## `source/`
+
+`source/` — photos by the project owner, license: CC0 unless the owner says otherwise.
+
+Prepared with `uv run scripts/make_fixtures.py source <photos_dir> fixtures/source`: orientation applied, at most 640 px, JPEG q90, all metadata (EXIF, GPS, ICC) removed, and the original file names are not kept.
