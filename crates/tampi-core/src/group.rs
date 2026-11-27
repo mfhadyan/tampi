@@ -34,10 +34,7 @@ struct UnionFind {
 
 impl UnionFind {
     fn new(n: usize) -> Self {
-        UnionFind {
-            parent: (0..n).collect(),
-            size: vec![1; n],
-        }
+        UnionFind { parent: (0..n).collect(), size: vec![1; n] }
     }
 
     fn find(&mut self, mut x: usize) -> usize {
@@ -71,12 +68,7 @@ mod tests {
     use super::*;
 
     fn cand(a: usize, b: usize) -> Candidate {
-        Candidate {
-            a,
-            b,
-            cosine: 1.0,
-            hamming: 0,
-        }
+        Candidate { a, b, cosine: 1.0, hamming: 0 }
     }
 
     #[test]

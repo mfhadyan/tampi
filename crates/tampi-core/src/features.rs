@@ -18,10 +18,7 @@ pub enum TimestampSource {
 /// imagededup's DHash (9×8 Lanczos, left-neighbour compare) but a different
 /// bit packing, so hex values from the two tools are not comparable.
 pub fn dhash(img: &RgbImage) -> u64 {
-    let hasher = HasherConfig::new()
-        .hash_alg(HashAlg::Gradient)
-        .hash_size(8, 8)
-        .to_hasher();
+    let hasher = HasherConfig::new().hash_alg(HashAlg::Gradient).hash_size(8, 8).to_hasher();
     let hash = hasher.hash_image(img);
     let bytes: [u8; 8] = hash.as_bytes().try_into().expect("an 8x8 hash is 8 bytes");
     u64::from_be_bytes(bytes)
@@ -126,13 +123,7 @@ mod tests {
     #[test]
     fn timestamp_falls_back_to_mtime() {
         let mtime = UNIX_EPOCH + Duration::from_secs(1_700_000_000);
-        assert_eq!(
-            timestamp(&edge("gray.jpg"), mtime),
-            (1_700_000_000, TimestampSource::Mtime)
-        );
-        assert_eq!(
-            timestamp(&edge("exif_datetime.jpg"), mtime),
-            (1_710_491_400, TimestampSource::Exif)
-        );
+        assert_eq!(timestamp(&edge("gray.jpg"), mtime), (1_700_000_000, TimestampSource::Mtime));
+        assert_eq!(timestamp(&edge("exif_datetime.jpg"), mtime), (1_710_491_400, TimestampSource::Exif));
     }
 }

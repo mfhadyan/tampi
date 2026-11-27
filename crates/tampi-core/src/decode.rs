@@ -51,9 +51,7 @@ pub fn load_rgb(bytes: &[u8]) -> Result<RgbImage> {
 }
 
 fn load_rgb_inner(bytes: &[u8]) -> image::ImageResult<RgbImage> {
-    let mut decoder = ImageReader::new(Cursor::new(bytes))
-        .with_guessed_format()?
-        .into_decoder()?;
+    let mut decoder = ImageReader::new(Cursor::new(bytes)).with_guessed_format()?.into_decoder()?;
     let orientation = decoder.orientation()?;
     let mut img = DynamicImage::from_decoder(decoder)?;
     img.apply_orientation(orientation);
@@ -75,19 +73,12 @@ pub fn decode_bytes(bytes: &[u8]) -> Result<Decoded> {
     let rgb = load_rgb(bytes)?;
     let (width, height) = rgb.dimensions();
     let (w, h) = fit_within(width, height, SMALL_MAX_SIDE);
-    let small = if (w, h) == (width, height) {
-        rgb
-    } else {
-        imageops::resize(&rgb, w, h, FilterType::Triangle)
-    };
+    let small = if (w, h) == (width, height) { rgb } else { imageops::resize(&rgb, w, h, FilterType::Triangle) };
     Ok(Decoded { width, height, small })
 }
 
 pub fn read_file(path: &Path) -> Result<Vec<u8>> {
-    std::fs::read(path).map_err(|source| Error::Io {
-        path: path.to_path_buf(),
-        source,
-    })
+    std::fs::read(path).map_err(|source| Error::Io { path: path.to_path_buf(), source })
 }
 
 #[cfg(test)]
@@ -126,11 +117,7 @@ mod tests {
         let a = load_rgb(&edge("rgba.png")).unwrap();
         assert_eq!(px(&a, 4, 16), [255, 255, 255]);
         assert_eq!(px(&a, 28, 16), [0, 0, 255]);
-        assert!(
-            px(&load_rgb(&edge("gray16.png")).unwrap(), 16, 16)
-                .iter()
-                .all(|&v| (127..=129).contains(&v))
-        );
+        assert!(px(&load_rgb(&edge("gray16.png")).unwrap(), 16, 16).iter().all(|&v| (127..=129).contains(&v)));
         let p = px(&load_rgb(&edge("palette.png")).unwrap(), 16, 16);
         assert!(p[0] <= 2 && p[1] >= 253 && p[2] <= 2, "palette {p:?}");
         let g = px(&load_rgb(&edge("gray.jpg")).unwrap(), 16, 16);

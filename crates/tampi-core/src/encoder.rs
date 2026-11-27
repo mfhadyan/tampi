@@ -46,10 +46,7 @@ impl Encoder for GridEncoder {
 
 fn grid_embedding(tensor: &[f32]) -> Result<Embedding> {
     if tensor.len() != TENSOR_LEN {
-        return Err(Error::Model(format!(
-            "expected {TENSOR_LEN} values, got {}",
-            tensor.len()
-        )));
+        return Err(Error::Model(format!("expected {TENSOR_LEN} values, got {}", tensor.len())));
     }
     let side = INPUT_SIZE as usize;
     let (cell_h, cell_w) = (side / GRID_ROWS, side / GRID_COLS);
@@ -61,9 +58,7 @@ fn grid_embedding(tensor: &[f32]) -> Result<Embedding> {
             for col in 0..GRID_COLS {
                 let mut sum = 0.0f32;
                 for y in row * cell_h..(row + 1) * cell_h {
-                    sum += plane[y * side + col * cell_w..y * side + (col + 1) * cell_w]
-                        .iter()
-                        .sum::<f32>();
+                    sum += plane[y * side + col * cell_w..y * side + (col + 1) * cell_w].iter().sum::<f32>();
                 }
                 out[c * cells + row * GRID_COLS + col] = sum / (cell_h * cell_w) as f32;
             }

@@ -55,29 +55,19 @@ pub struct ScanResult {
 /// `Thumbs.db`, `desktop.ini`) are ignored silently. Symlinks are reported as
 /// skipped and never followed.
 pub fn scan(root: &Path, selected: Option<&[String]>) -> Result<ScanResult> {
-    let md = std::fs::metadata(root).map_err(|source| Error::Io {
-        path: root.to_path_buf(),
-        source,
-    })?;
+    let md = std::fs::metadata(root).map_err(|source| Error::Io { path: root.to_path_buf(), source })?;
     if !md.is_dir() {
         return Err(Error::NotADirectory(root.to_path_buf()));
     }
     let is_selected = |class: &str| selected.is_none_or(|s| s.iter().any(|n| n == class));
 
     let mut top: Vec<std::fs::DirEntry> = std::fs::read_dir(root)
-        .map_err(|source| Error::Io {
-            path: root.to_path_buf(),
-            source,
-        })?
+        .map_err(|source| Error::Io { path: root.to_path_buf(), source })?
         .filter_map(|e| e.ok())
         .collect();
     top.sort_by_key(|e| e.file_name());
 
-    let mut out = Collector {
-        root,
-        images: Vec::new(),
-        skipped: Vec::new(),
-    };
+    let mut out = Collector { root, images: Vec::new(), skipped: Vec::new() };
     let mut classes = Vec::new();
     let mut root_count = 0;
     let root_selected = is_selected(ROOT_CLASS);
@@ -105,10 +95,7 @@ pub fn scan(root: &Path, selected: Option<&[String]>) -> Result<ScanResult> {
                 continue;
             };
             let count = out.walk_class(class, &entry.path(), is_selected(class));
-            classes.push(ClassInfo {
-                name: class.to_string(),
-                image_count: count,
-            });
+            classes.push(ClassInfo { name: class.to_string(), image_count: count });
         } else if out.file(ROOT_CLASS, &entry.path(), root_selected) {
             root_count += 1;
         }
@@ -116,26 +103,12 @@ pub fn scan(root: &Path, selected: Option<&[String]>) -> Result<ScanResult> {
 
     classes.sort_by(|a, b| a.name.cmp(&b.name));
     if root_count > 0 {
-        classes.insert(
-            0,
-            ClassInfo {
-                name: ROOT_CLASS.to_string(),
-                image_count: root_count,
-            },
-        );
+        classes.insert(0, ClassInfo { name: ROOT_CLASS.to_string(), image_count: root_count });
     }
-    let Collector {
-        mut images,
-        mut skipped,
-        ..
-    } = out;
+    let Collector { mut images, mut skipped, .. } = out;
     images.sort_by(|a, b| (&a.class, &a.rel_path).cmp(&(&b.class, &b.rel_path)));
     skipped.sort_by(|a, b| a.rel_path.cmp(&b.rel_path));
-    Ok(ScanResult {
-        classes,
-        images,
-        skipped,
-    })
+    Ok(ScanResult { classes, images, skipped })
 }
 
 /// Names that are tool or OS bookkeeping and never reported.
@@ -168,10 +141,7 @@ impl Collector<'_> {
 
     fn lossy_rel_path(&self, path: &Path) -> String {
         let rel = path.strip_prefix(self.root).unwrap_or(path);
-        rel.components()
-            .map(|c| c.as_os_str().to_string_lossy())
-            .collect::<Vec<_>>()
-            .join("/")
+        rel.components().map(|c| c.as_os_str().to_string_lossy()).collect::<Vec<_>>().join("/")
     }
 
     fn skip(&mut self, path: &Path, reason: SkipReason) {
@@ -222,10 +192,7 @@ impl Collector<'_> {
         };
         if !is_supported(path) {
             if keep {
-                self.skipped.push(SkippedFile {
-                    rel_path,
-                    reason: SkipReason::UnsupportedExtension,
-                });
+                self.skipped.push(SkippedFile { rel_path, reason: SkipReason::UnsupportedExtension });
             }
             return false;
         }
@@ -234,22 +201,13 @@ impl Collector<'_> {
             Ok((file_size, mtime)) => {
                 if keep {
                     let abs_path = path.to_path_buf();
-                    self.images.push(ImageEntry {
-                        class: class.to_string(),
-                        rel_path,
-                        abs_path,
-                        file_size,
-                        mtime,
-                    });
+                    self.images.push(ImageEntry { class: class.to_string(), rel_path, abs_path, file_size, mtime });
                 }
                 true
             }
             Err(err) => {
                 if keep {
-                    self.skipped.push(SkippedFile {
-                        rel_path,
-                        reason: SkipReason::Unreadable(err.to_string()),
-                    });
+                    self.skipped.push(SkippedFile { rel_path, reason: SkipReason::Unreadable(err.to_string()) });
                 }
                 false
             }
@@ -267,10 +225,7 @@ mod tests {
         std::fs::write(p, b"x").unwrap();
     }
     fn rels(r: &ScanResult) -> Vec<(&str, &str)> {
-        r.images
-            .iter()
-            .map(|e| (e.class.as_str(), e.rel_path.as_str()))
-            .collect()
+        r.images.iter().map(|e| (e.class.as_str(), e.rel_path.as_str())).collect()
     }
     fn counts(r: &ScanResult) -> Vec<(&str, usize)> {
         r.classes.iter().map(|c| (c.name.as_str(), c.image_count)).collect()
@@ -282,13 +237,7 @@ mod tests {
     #[test]
     fn classes_are_immediate_subfolders_plus_root() {
         let d = tempfile::tempdir().unwrap();
-        for f in [
-            "leaf_spot/a.jpg",
-            "leaf_spot/sub/b.PNG",
-            "rust/c.webp",
-            "top.JPEG",
-            "empty_class/readme.txt",
-        ] {
+        for f in ["leaf_spot/a.jpg", "leaf_spot/sub/b.PNG", "rust/c.webp", "top.JPEG", "empty_class/readme.txt"] {
             touch(d.path(), f);
         }
         let r = scan(d.path(), None).unwrap();
@@ -301,10 +250,7 @@ mod tests {
                 ("rust", "rust/c.webp")
             ]
         );
-        assert_eq!(
-            counts(&r),
-            vec![("(root)", 1), ("empty_class", 0), ("leaf_spot", 2), ("rust", 1)]
-        );
+        assert_eq!(counts(&r), vec![("(root)", 1), ("empty_class", 0), ("leaf_spot", 2), ("rust", 1)]);
     }
 
     #[test]
@@ -337,10 +283,7 @@ mod tests {
         let r = scan(d.path(), None).unwrap();
         assert_eq!(
             skips(&r),
-            vec![
-                ("a/notes.txt", &SkipReason::UnsupportedExtension),
-                ("a/raw.CR2", &SkipReason::UnsupportedExtension)
-            ]
+            vec![("a/notes.txt", &SkipReason::UnsupportedExtension), ("a/raw.CR2", &SkipReason::UnsupportedExtension)]
         );
     }
 
@@ -363,10 +306,7 @@ mod tests {
         touch(d.path(), &deep);
         assert!(d.path().join(&deep).as_os_str().len() > 260);
         let r = scan(d.path(), None).unwrap();
-        assert_eq!(
-            rels(&r),
-            vec![("daun_é_叶", "daun_é_叶/foto_ñ.jpg"), ("long", deep.as_str())]
-        );
+        assert_eq!(rels(&r), vec![("daun_é_叶", "daun_é_叶/foto_ñ.jpg"), ("long", deep.as_str())]);
     }
 
     #[cfg(unix)]
@@ -378,19 +318,13 @@ mod tests {
         std::os::unix::fs::symlink(d.path(), d.path().join("a/loop")).unwrap();
         let r = scan(d.path(), None).unwrap();
         assert_eq!(rels(&r), vec![("a", "a/ok.jpg")]);
-        assert_eq!(
-            skips(&r),
-            vec![("a/link.jpg", &SkipReason::Symlink), ("a/loop", &SkipReason::Symlink)]
-        );
+        assert_eq!(skips(&r), vec![("a/link.jpg", &SkipReason::Symlink), ("a/loop", &SkipReason::Symlink)]);
     }
 
     #[test]
     fn root_must_be_a_directory() {
         let d = tempfile::tempdir().unwrap();
         touch(d.path(), "f.jpg");
-        assert!(matches!(
-            scan(&d.path().join("f.jpg"), None),
-            Err(Error::NotADirectory(_))
-        ));
+        assert!(matches!(scan(&d.path().join("f.jpg"), None), Err(Error::NotADirectory(_))));
     }
 }

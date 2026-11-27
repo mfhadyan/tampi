@@ -36,10 +36,7 @@ pub fn find_candidates(
     t: Thresholds,
 ) -> Vec<Candidate> {
     let n = embeddings.len();
-    assert!(
-        hashes.len() == n && class_ids.len() == n,
-        "embeddings, hashes and class_ids differ in length"
-    );
+    assert!(hashes.len() == n && class_ids.len() == n, "embeddings, hashes and class_ids differ in length");
     let mut out: Vec<Candidate> = (0..n)
         .into_par_iter()
         .flat_map_iter(|a| {
@@ -95,10 +92,7 @@ mod tests {
     fn hash_rule_is_inclusive() {
         let e = [unit(&[(0, 1.0)]), unit(&[(1, 1.0)]), unit(&[(2, 1.0)])]; // orthogonal
         let h = [0u64, 0b1111, 0b1_1111_0000_0000]; // 0–1: 4 bits, 0–2: 5, 1–2: 9
-        assert_eq!(
-            pairs(&find_candidates(&e, &h, &[0, 0, 0], false, Thresholds::default())),
-            vec![(0, 1)]
-        );
+        assert_eq!(pairs(&find_candidates(&e, &h, &[0, 0, 0], false, Thresholds::default())), vec![(0, 1)]);
     }
 
     #[test]
@@ -106,23 +100,14 @@ mod tests {
         let e = unit(&[(0, 1.0)]);
         let h = [7u64; 3];
         let t = Thresholds::default();
-        assert_eq!(
-            pairs(&find_candidates(&[e, e, e], &h, &[0, 1, 1], false, t)),
-            vec![(1, 2)]
-        );
-        assert_eq!(
-            pairs(&find_candidates(&[e, e, e], &h, &[0, 1, 1], true, t)),
-            vec![(0, 1), (0, 2), (1, 2)]
-        );
+        assert_eq!(pairs(&find_candidates(&[e, e, e], &h, &[0, 1, 1], false, t)), vec![(1, 2)]);
+        assert_eq!(pairs(&find_candidates(&[e, e, e], &h, &[0, 1, 1], true, t)), vec![(0, 1), (0, 2), (1, 2)]);
     }
 
     struct Lcg(u64);
     impl Lcg {
         fn next(&mut self) -> u64 {
-            self.0 = self
-                .0
-                .wrapping_mul(6364136223846793005)
-                .wrapping_add(1442695040888963407);
+            self.0 = self.0.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
             self.0
         }
         /// Uniform in [-1, 1).
@@ -165,12 +150,7 @@ mod tests {
                     }
                     let (cos, ham) = (cosine(&embeddings[a], &embeddings[b]), hamming(hashes[a], hashes[b]));
                     if cos >= t.embed || ham <= t.hash {
-                        expected.push(Candidate {
-                            a,
-                            b,
-                            cosine: cos,
-                            hamming: ham,
-                        });
+                        expected.push(Candidate { a, b, cosine: cos, hamming: ham });
                     }
                 }
             }
