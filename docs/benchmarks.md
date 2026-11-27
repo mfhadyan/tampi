@@ -61,7 +61,9 @@ the table. For a cold first run, reboot (or run `sudo purge`) before it.
    decoder buffers) are alive at once. Small images stay at about 250 MB.
    Options: JPEG DCT-domain scaled decoding (decode at 1/2–1/8 straight to
    about 512 px), or a cap on concurrent full-size decodes that is below the
-   worker count.
+   worker count. Also, `decode::load_rgb` calls `to_rgb8()`, which copies even
+   an image that is already RGB8, so each worker briefly holds two full-size
+   buffers; `into_rgb8()` / `into_rgba8()` would avoid the copy.
 2. **Background mode uses 1.2–1.3 cores, not 1.** The decode worker and the
    encoder run concurrently. If Background must be strictly one core, run
    decode and encode on the same thread in that mode (M4 also covers process
@@ -83,8 +85,21 @@ source, for three families:
 | rotate +3° | 0.931 / 7 | 0.896 / 10 | 0.895 / 7 |
 | translate 5 % | 0.954 / 21 | 0.867 / 17 | 0.886 / 15 |
 
-Across all 23 families, 2 of 92 geometric variants (both translate 5 %) do not
-reach their source's group at 0.92. The strict §9.1 test
-(`every_synthetic_variant_groups_with_its_source`) is `#[ignore]`d until M1
-picks the presets from the real calibration set (§9.2). Synthetic data is not
-used to choose thresholds.
+The 23 fixtures are 4–6 shots each of 5 plants, so the test writes each family
+into its own class folder; otherwise sibling shots link variants back to their
+source. Judged that way, at the placeholder thresholds:
+
+- 13 of 92 geometric variants fail the direct pair test with their own source
+  (cosine < 0.92 and Hamming > 4): translate 5 % on src09, 11, 12, 13, 16, 17,
+  22, 23; crop 8 % on src12 and src17; rotate −3° on src12; rotate +3° on src12
+  and src13.
+- 9 of 92 are not in their source's group at all: the src12 crop and both
+  rotations, and translate 5 % on src09, 11, 12, 13, 22, 23. The other 4 reach
+  the source only by chaining through another variant of the same photo.
+
+The strict §9.1 test (`every_synthetic_variant_groups_with_its_source`) is
+`#[ignore]`d until M1 picks the presets from the real calibration set (§9.2).
+Synthetic data is not used to choose thresholds. Before M1, decide which preset
+§9.1 must pass at, and whether the synthetic artifacts (a 5 % strip of
+repeated edge pixels, black rotation corners) stand for a real small camera
+move.
