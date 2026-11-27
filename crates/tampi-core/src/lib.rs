@@ -6,6 +6,7 @@ pub mod encoder;
 pub mod error;
 pub mod features;
 pub mod group;
+pub mod onnx;
 pub mod pipeline;
 pub mod preprocess;
 pub mod report;
