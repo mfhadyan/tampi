@@ -14,7 +14,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, macos-14]
+        os: [windows-latest, macos-latest]
     env:
       # Whether the gated DINOv3 weights can be used. Forks get no secret: they
       # skip the model cache, the export and the model-backed tests. The token
