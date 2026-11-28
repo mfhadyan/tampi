@@ -229,3 +229,37 @@ fn compare_imagededup_names_a_missing_script() {
     let e = String::from_utf8_lossy(&out.stderr);
     assert!(e.contains("missing.py") && !e.contains("SPEC §9.2"), "{e}");
 }
+
+#[test]
+fn pairs_suggest_hard_skips_labelled_pairs() {
+    let Some(model) = common::model_path() else { return };
+    let d = tempfile::tempdir().unwrap();
+    let root = d.path().join("ds");
+    let source = common::workspace().join("fixtures").join("source");
+    for s in ["src01.jpg", "src02.jpg", "src03.jpg"] {
+        tampi_core::synth::write_family(&source.join(s), &root.join("Brown spot")).unwrap();
+    }
+    let suggest = |out: &Path, extra: &[&std::ffi::OsStr]| {
+        let o = bench()
+            .arg("pairs-suggest")
+            .arg(&root)
+            .arg("--out")
+            .arg(out)
+            .args(["--hard", "--per-class", "6"])
+            .args(extra)
+            .arg("--model")
+            .arg(&model)
+            .output()
+            .unwrap();
+        assert_eq!(o.status.code(), Some(0), "{}", String::from_utf8_lossy(&o.stderr));
+        let todo = std::fs::read_to_string(out.join("pairs-todo.csv")).unwrap();
+        todo.lines().skip(1).map(|l| l.trim_end_matches(',').to_string()).collect::<Vec<String>>()
+    };
+    let first = suggest(&d.path().join("r1"), &[]);
+    assert!(!first.is_empty());
+    let labelled = d.path().join("labelled.csv");
+    std::fs::write(&labelled, format!("path_a,path_b,label\n{},not_dup\n", first[0])).unwrap();
+    let second = suggest(&d.path().join("r2"), &["--exclude".as_ref(), labelled.as_os_str()]);
+    let (a, b) = first[0].split_once(',').unwrap();
+    assert!(second.iter().all(|row| row != &format!("{a},{b}") && row != &format!("{b},{a}")), "{second:?}");
+}

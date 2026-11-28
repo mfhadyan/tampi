@@ -117,6 +117,12 @@ enum Command {
         classes: Vec<String>,
         #[arg(long, default_value_t = 42)]
         seed: u64,
+        /// Round 2: far-apart look-alikes and hash-near pairs instead of neighbours and look-alikes.
+        #[arg(long)]
+        hard: bool,
+        /// Labelled pairs (pairs.csv) never to suggest again.
+        #[arg(long, value_name = "FILE", requires = "hard")]
+        exclude: Option<PathBuf>,
         /// ONNX model [default: $TAMPI_MODEL, then models/dinov3-vits16.onnx]
         #[arg(long)]
         model: Option<PathBuf>,
@@ -158,8 +164,9 @@ fn main() -> ExitCode {
         Command::Calibrate { images, pairs, model, mode, record } => {
             calibrate::cmd_calibrate(images, pairs, model, mode.into(), record)
         }
-        Command::PairsSuggest { root, out, per_class, classes, seed, model, mode } => {
-            suggest::cmd_pairs_suggest(root, out, per_class as usize, classes, seed, model, mode.into())
+        Command::PairsSuggest { root, out, per_class, classes, seed, hard, exclude, model, mode } => {
+            let round = if hard { suggest::Round::Hard { exclude } } else { suggest::Round::First };
+            suggest::cmd_pairs_suggest(root, out, per_class as usize, classes, seed, round, model, mode.into())
         }
         Command::CompareImagededup { images, pairs, model, script } => {
             imagededup::cmd_compare_imagededup(images, pairs, model, script)

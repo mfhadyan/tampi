@@ -1,15 +1,18 @@
 //! `tampi-bench pairs-suggest`: propose pairs for the owner to label, copy
 //! only their images out of the dataset, and write the labelling page.
 
+use std::collections::{HashMap, HashSet};
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
 
+use tampi_core::calibrate::parse_pairs;
 use tampi_core::encoder::{Embedding, Encoder};
 use tampi_core::onnx::OnnxEncoder;
 use tampi_core::pipeline::{Mode, extract_features};
+use tampi_core::presets::BALANCED;
 use tampi_core::scan::scan;
-use tampi_core::suggest::{shuffle, suggest_pairs};
+use tampi_core::suggest::{shuffle, suggest_hard_pairs, suggest_pairs};
 use tampi_core::{Error, Result, label_page};
 
 use crate::paths::{default_model, is_inside};
@@ -55,6 +58,19 @@ fn write_new(path: &Path, text: &str) -> Result<()> {
     f.write_all(text.as_bytes()).map_err(io_err(path))
 }
 
+/// Which pairs to propose.
+pub enum Round {
+    /// Neighbours in file order and look-alikes.
+    First,
+    /// Far-apart look-alikes and hash-near pairs, skipping the pairs in `exclude`.
+    Hard { exclude: Option<PathBuf> },
+}
+
+/// `(a, b)` with `a <= b`, so a pair matches in either order.
+fn key(a: &str, b: &str) -> (String, String) {
+    if a <= b { (a.to_string(), b.to_string()) } else { (b.to_string(), a.to_string()) }
+}
+
 #[allow(clippy::too_many_arguments)]
 pub fn cmd_pairs_suggest(
     root: PathBuf,
@@ -62,6 +78,7 @@ pub fn cmd_pairs_suggest(
     per_class: usize,
     classes: Vec<String>,
     seed: u64,
+    round: Round,
     model: Option<PathBuf>,
     mode: Mode,
 ) -> Result<()> {
@@ -81,6 +98,13 @@ pub fn cmd_pairs_suggest(
             ));
         }
     }
+    let labelled: HashSet<(String, String)> = match &round {
+        Round::Hard { exclude: Some(file) } => {
+            let text = std::fs::read_to_string(file).map_err(io_err(file))?;
+            parse_pairs(&text)?.iter().map(|p| key(&p.a, &p.b)).collect()
+        }
+        _ => HashSet::new(),
+    };
     let selected = if classes.is_empty() { None } else { Some(classes) };
     let scanned = scan(&root, selected.as_deref())?;
     if let Some(bad) = scanned.images.iter().find(|e| e.rel_path.contains([',', '"', '\n', '\r'])) {
@@ -109,15 +133,28 @@ pub fn cmd_pairs_suggest(
     for (k, class) in wanted.iter().enumerate() {
         let mut names: Vec<String> = Vec::new();
         let mut embeddings: Vec<Embedding> = Vec::new();
+        let mut hashes: Vec<u64> = Vec::new();
         for (entry, f) in scanned.images.iter().zip(&features) {
             if entry.class == *class
                 && let Ok(f) = f
             {
                 names.push(entry.rel_path.clone());
                 embeddings.push(f.embedding);
+                hashes.push(f.dhash);
             }
         }
-        let suggested = suggest_pairs(&names, &embeddings, per_class, seed.wrapping_add(k as u64));
+        let suggested = match &round {
+            Round::First => suggest_pairs(&names, &embeddings, per_class, seed.wrapping_add(k as u64)),
+            Round::Hard { .. } => {
+                let index: HashMap<&str, usize> = names.iter().enumerate().map(|(i, n)| (n.as_str(), i)).collect();
+                let exclude: HashSet<(usize, usize)> = labelled
+                    .iter()
+                    .filter_map(|(a, b)| Some((*index.get(a.as_str())?, *index.get(b.as_str())?)))
+                    .map(|(a, b)| if a < b { (a, b) } else { (b, a) })
+                    .collect();
+                suggest_hard_pairs(&names, &embeddings, &hashes, per_class, BALANCED.embed, &exclude)
+            }
+        };
         if !suggested.is_empty() {
             used_classes += 1;
         }
