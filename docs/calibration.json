@@ -20,31 +20,31 @@
   },
   "balanced": {
     "embed": 0.965,
-    "hash": 10,
+    "hash": 4,
     "confusion": {
-      "tp": 63,
+      "tp": 59,
       "fp": 3,
-      "fn": 4,
+      "fn": 8,
       "tn": 26
     },
-    "precision": 0.95454544,
-    "recall": 0.9402985,
-    "f1": 0.94736844,
+    "precision": 0.9516129,
+    "recall": 0.880597,
+    "f1": 0.9147287,
     "chained_negatives": 3
   },
   "loose": {
-    "embed": 0.95,
-    "hash": 10,
+    "embed": 0.935,
+    "hash": 4,
     "confusion": {
       "tp": 64,
-      "fp": 6,
+      "fp": 9,
       "fn": 3,
-      "tn": 23
+      "tn": 20
     },
-    "precision": 0.9142857,
+    "precision": 0.8767123,
     "recall": 0.95522386,
-    "f1": 0.93430656,
-    "chained_negatives": 6
+    "f1": 0.9142857,
+    "chained_negatives": 9
   },
   "placeholder": {
     "embed": 0.92,

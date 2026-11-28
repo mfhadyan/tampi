@@ -9,7 +9,9 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use serde::Deserialize;
-use tampi_core::calibrate::{Confusion, ScoredPair, best_f1_point, best_threshold, evaluate, evaluate_scores, sweep};
+use tampi_core::calibrate::{
+    Confusion, PRESET_HASH, ScoredPair, best_f1_point, best_threshold, evaluate, evaluate_scores, sweep,
+};
 use tampi_core::compare::Thresholds;
 use tampi_core::pipeline::Mode;
 use tampi_core::{Error, Result};
@@ -54,7 +56,9 @@ pub fn rows(
     labels: &[bool],
 ) -> Vec<Row> {
     let tampi_label = |t: Thresholds| format!("T_embed {:.3}, T_hash {}", t.embed, t.hash);
-    let best = best_f1_point(&sweep(tampi));
+    // Tampi's best F1 under the shipped hash rule (T_hash fixed at PRESET_HASH).
+    let at_preset_hash: Vec<_> = sweep(tampi).into_iter().filter(|p| p.thresholds.hash == PRESET_HASH).collect();
+    let best = best_f1_point(&at_preset_hash);
     let phash: Vec<(Option<f32>, bool)> = idd.pairs.iter().zip(labels).map(|(p, &d)| (p.phash_distance, d)).collect();
     let cnn: Vec<(Option<f32>, bool)> = idd.pairs.iter().zip(labels).map(|(p, &d)| (p.cnn_cosine, d)).collect();
     let (phash_best, phash_best_c) = best_threshold(&phash, false);
@@ -217,7 +221,7 @@ mod tests {
             got,
             vec![
                 ("Tampi Balanced", "T_embed 0.920, T_hash 4", c(2, 0, 0, 2)),
-                ("Tampi best F1", "T_embed 0.930, T_hash 0", c(2, 0, 0, 2)),
+                ("Tampi best F1", "T_embed 0.930, T_hash 4", c(2, 0, 0, 2)),
                 ("imagededup PHash default", "distance ≤ 10", c(1, 1, 1, 1)),
                 ("imagededup PHash best F1", "distance ≤ 14", c(2, 1, 0, 1)), // F1 0.8 beats 0.667 at ≤ 2
                 ("imagededup CNN default", "cosine ≥ 0.900", c(1, 0, 1, 2)),  // None = not detected → TN here
