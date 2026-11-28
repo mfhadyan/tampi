@@ -80,7 +80,7 @@ the table. For a cold first run, reboot (or run `sudo purge`) before it.
 3. **Report size grows with the square of group size.** Each group lists every
    member pair, so the 488-member B1326 group alone holds 118,828 pairs, and the
    report is 14.5 MB. At the calibrated Balanced preset (M1) the largest B1326
-   group has 129 members and the report is 1.6 MB.
+   group has 16 members and the report is 0.58 MB.
 4. **Mac M1 1k numbers** are still to be recorded.
 
 ## Notes for M1 calibration
@@ -150,19 +150,32 @@ Machine W1 (as M0), release build, model `dinov3-vits16-cls-v1`.
 - **Source:** the RiceLeafDiseaseBD `Original images` folder, 6 classes (Blast,
   Brown spot, Healthy, Leaf smut, Rice Tungro, Sheath blight), 9,769 JPEGs at
   1024×1024 with no EXIF capture times. It is never committed or written to.
-- **Proposed by** `tampi-bench pairs-suggest` (seed 42, 16 pairs per class, 96
-  pairs). Per class, 8 are *sequence* pairs: neighbours in natural file-name
-  order, picked at random and chosen without the model. The other 8 are
-  *look-alike* pairs: each image's most similar image at least 3 positions
-  away, taken by descending cosine. The 173 images involved were copied to
-  `calibration/images/` (gitignored); the dataset was unchanged afterwards.
-- **Labelled by the owner** in the offline labelling page: 67 `dup`, 29
-  `not_dup`, none skipped. The labels are `calibration/pairs.csv`.
+- **Labels:** 144 pairs, 105 `dup` and 39 `not_dup`, in `calibration/pairs.csv`.
+  The owner labelled them in two rounds in the offline labelling page.
+  `tampi-bench pairs-suggest` proposed both rounds and copied the 255 images
+  involved to `calibration/images/` (gitignored). The dataset was unchanged
+  after each round.
+- **Round 1** (seed 42, 16 pairs per class, 96 pairs: 67 `dup`, 29 `not_dup`).
+  Per class:
+  - 8 *sequence* pairs: neighbours in natural file-name order, picked at random
+    and chosen without the model;
+  - 8 *look-alike* pairs: each image's most similar image at least 3 positions
+    away, by descending cosine.
+
+  All 29 negatives turned out to be 1–4 files apart. The look-alikes found
+  bursts of repeat shots, not other sessions.
+- **Round 2** (`--hard`, 8 pairs per class, 48 pairs, round-1 pairs excluded),
+  added after the final review. Per class:
+  - 4 *far look-alikes*: each image's most similar image at least 20 positions
+    away. They gave 12 `dup` and 10 `not_dup`; these are the only negatives
+    from other sessions.
+  - 4 *hash-near* pairs: dHash Hamming ≤ 12 with cosine below Balanced, lowest
+    Hamming first. All 26 are `dup`.
 - **Bias:** look-alike pairs come from the model's own nearest neighbours, so
   duplicates the model scores low are under-represented and recall may be
-  overestimated. The sequence pairs, chosen without the model, offset this.
-  With 29 negatives, precision is a rough estimate: Balanced's 0.955 is 63 of
-  66.
+  overestimated. The sequence pairs offset this. With 39 negatives, only 10 of
+  them far apart, precision is a rough estimate: Balanced's 0.968 is 90 of 93
+  pairs flagged.
 
 ### Presets
 
@@ -170,67 +183,84 @@ Machine W1 (as M0), release build, model `dinov3-vits16-cls-v1`.
 
 | Preset | T_embed | T_hash | Precision | Recall | F1 | TP | FP | FN | TN | Chained negatives |
 |---|---|---|---|---|---|---|---|---|---|---|
-| Strict | 0.985 | 4 | 1.000 | 0.672 | 0.804 | 45 | 0 | 22 | 29 | 0 |
-| Balanced | 0.965 | 10 | 0.955 | 0.940 | 0.947 | 63 | 3 | 4 | 26 | 3 |
-| Loose | 0.950 | 10 | 0.914 | 0.955 | 0.934 | 64 | 6 | 3 | 23 | 6 |
-| Placeholder (0.92/4) | 0.920 | 4 | 0.844 | 0.970 | 0.903 | 65 | 12 | 2 | 17 | 12 |
+| Strict | 0.985 | 4 | 1.000 | 0.695 | 0.820 | 73 | 0 | 32 | 39 | 0 |
+| Balanced | 0.970 | 4 | 0.968 | 0.857 | 0.909 | 90 | 3 | 15 | 36 | 3 |
+| Loose | 0.945 | 4 | 0.856 | 0.962 | 0.906 | 101 | 17 | 4 | 22 | 17 |
+| Placeholder (0.92/4) | 0.920 | 4 | 0.824 | 0.981 | 0.896 | 103 | 22 | 2 | 17 | 22 |
 
 The sweep scores every `T_embed` from 0.700 to 0.990 (step 0.005) against
 every `T_hash` from 0 to 12 with the §6.4 rule (`cosine ≥ T_embed` or
-`Hamming ≤ T_hash`). Balanced is the point with the highest recall among those
-with precision ≥ 0.95. Strict is the highest-recall point with zero false
-positives that is no looser than Balanced. Loose is the highest-recall point
-with precision ≥ 0.85 that is no stricter than Balanced. Ties go to higher
-precision, then higher `T_embed`, then lower `T_hash`. The full sweep is in
-`docs/calibration.json`, and a test keeps `presets.rs` equal to it.
+`Hamming ≤ T_hash`).
+
+The presets keep `T_hash` at 4 and calibrate `T_embed` only. §6.4 gives the
+hash rule one job: catching exact and re-encoded copies. In the first
+calibration (round 1 only, `T_hash` free), Balanced came out at 0.965 / 10,
+with precision 0.955 and recall 0.940. On the full Blast class that hash
+threshold linked clearly different leaves (cosine down to 0.45 at Hamming
+7–10), which the labelled pairs could not show.
+
+Among the points with `T_hash` = 4:
+- **Balanced** is the highest-recall point with precision ≥ 0.95.
+- **Strict** is the highest-recall point with zero false positives and
+  `T_embed` at or above Balanced's.
+- **Loose** is the highest-recall point with precision ≥ 0.85 and `T_embed` at
+  or below Balanced's.
+
+Ties go to higher precision, then higher `T_embed`. The full sweep (every
+`T_hash`) is in `docs/calibration.json`, and a test keeps `presets.rs` equal to
+it.
 
 *Chained negatives* counts the `not_dup` pairs that end up in one group after
-within-class union-find over all 173 calibration images. It includes the
-direct false positives: at Balanced, the 3 chained negatives are the 3 false
-positives, so no chain adds more on this set.
+within-class union-find. It runs over the 255 calibration images only, not the
+full classes, and it includes the direct false positives: at Balanced, the 3
+chained negatives are the 3 false positives. A full-class count is left for M3.
 
 SPEC §13 "precision ≥ 0.95 on the calibration set at Balanced": **met**,
-0.955, with recall 0.940.
+0.968, with recall 0.857.
 
 ### imagededup comparison
 
-`tampi-bench compare-imagededup` (imagededup 0.3.3, same 96 pairs):
+`tampi-bench compare-imagededup` (imagededup 0.3.3, same 144 pairs):
 
 | Method | Threshold | Precision | Recall | F1 | Encode s |
 |---|---|---|---|---|---|
-| Tampi Balanced | T_embed 0.965, T_hash 10 | 0.955 | 0.940 | 0.947 | 15.1 |
-| Tampi best F1 | T_embed 0.965, T_hash 10 | 0.955 | 0.940 | 0.947 | 15.1 |
-| imagededup PHash default | distance ≤ 10 | 1.000 | 0.776 | 0.874 | 28.0 |
-| imagededup PHash best F1 | distance ≤ 20 | 0.918 | 1.000 | 0.957 | 28.0 |
-| imagededup CNN default | cosine ≥ 0.900 | 0.815 | 0.985 | 0.892 | 6.4 |
-| imagededup CNN best F1 | cosine ≥ 0.968 | 0.983 | 0.881 | 0.929 | 6.4 |
+| Tampi Balanced | T_embed 0.970, T_hash 4 | 0.968 | 0.857 | 0.909 | 20.9 |
+| Tampi best F1 | T_embed 0.965, T_hash 4 | 0.939 | 0.886 | 0.912 | 20.9 |
+| imagededup PHash default | distance ≤ 10 | 1.000 | 0.743 | 0.852 | 30.5 |
+| imagededup PHash best F1 | distance ≤ 20 | 0.932 | 0.914 | 0.923 | 30.5 |
+| imagededup CNN default | cosine ≥ 0.900 | 0.824 | 0.981 | 0.896 | 9.6 |
+| imagededup CNN best F1 | cosine ≥ 0.949 | 0.940 | 0.895 | 0.917 | 9.6 |
 
-At the spec's precision floor (≥ 0.95), Tampi Balanced finds the most
-duplicates, 63 of 67, against 61 for PHash at its best qualifying threshold
-(distance ≤ 16, precision 0.953) and 59 for CNN (cosine ≥ 0.968, precision
-0.983). The margins are small on 96 pairs. PHash's best-F1 threshold finds all
-67, but at precision 0.918. At their defaults, PHash misses 15 duplicates and
-CNN flags 15 non-duplicates.
+At the spec's precision floor (≥ 0.95), Tampi Balanced and PHash at its best
+qualifying threshold (distance ≤ 16) tie: each finds 90 of 105 duplicates, at
+precision 0.968. CNN finds 87 (cosine ≥ 0.962). PHash at distance ≤ 20 has the
+best F1 (0.923), but at precision 0.932. At their defaults, PHash misses 27
+duplicates and CNN's precision is 0.824.
 
-- *Encode s* is the encode time over the 173 calibration images, with each
+- *Encode s* is the encode time over the 255 calibration images, with each
   tool's own default worker count (model loading excluded). Tampi runs in Fast
-  mode. Most of PHash's 28 s is its default pool of 8 worker processes starting
-  up on Windows. CNN (MobileNetV3) is a much smaller network than DINOv3
-  ViT-S/16.
-- The *best F1* rows choose their threshold on the same 96 pairs, so they are
-  optimistic. imagededup scored every pair (none failed to encode).
+  mode.
+- PHash's default is a pool of 8 worker processes, which has to start up on
+  Windows. That probably accounts for much of its time, but it was not
+  measured separately.
+- CNN (MobileNetV3) is a much smaller network than DINOv3 ViT-S/16.
+- Every threshold in this table, Tampi's presets included, was chosen on these
+  same pairs, so all the numbers are optimistic. imagededup scored every pair.
 
 ### §9.1 at Loose
 
 The strict §9.1 test (`every_synthetic_variant_groups_with_its_source`) now
-runs at Loose (0.950 / 10), and still fails: 20 of 176 geometric variants fall
+runs at Loose (0.945 / 4), and still fails: 34 of 176 geometric variants fall
 out of their source's group.
 
-- 18 are translate 5 % (cosine 0.857–0.938 to the source).
-- 2 are crop 8 % (src16 at 0.946, src18 at 0.942).
+- 18 are translate 5 %.
+- 10 are crop 8 %.
+- 6 are rotation ±3°.
 
-The owner chose to keep the test ignored until the shift-tolerant patch-token
-stage (Later). SPEC §13's synthetic criterion stays open.
+At the first calibration's Loose (0.950 / 10), only 20 fell out, because
+`T_hash` 10 caught many of them. The owner chose to keep the test ignored until
+the shift-tolerant patch-token stage (Later). SPEC §13's synthetic criterion
+stays open.
 
 Minimum / median cosine of each variant to its source, over the 44 families:
 
@@ -242,17 +272,19 @@ Minimum / median cosine of each variant to its source, over the 44 families:
 | rotate −3° | 0.910 | 0.962 |
 | copy, JPEG q70, brightness ±10 % | ≥ 0.994 | ≥ 0.998 |
 
-At the default (Balanced), the photometric test passes. 44 geometric variants
-fail the direct pair test there, and 34 fall out of their source's group.
+At the default (Balanced, 0.970 / 4), the photometric test passes. 110
+geometric variants fail the direct pair test there, and 104 fall out of their
+source's group.
 
 ### Blast at Balanced (B1326)
 
-`tampi-bench run` on `Original images/Blast` at Balanced (0.965 / 10), Fast:
-122.6 s, peak 316 MB.
+`tampi-bench run` on `Original images/Blast` at Balanced (0.970 / 4), Fast:
+119.4 s, peak 317 MB.
 
-- 115 groups hold 652 of 1,326 images. At 0.92 / 4 it was 97 groups holding
+- 112 groups hold 504 of 1,326 images. At 0.92 / 4 it was 97 groups holding
   1,000.
-- The largest group shrinks from 488 to 129 images, but its median pair cosine
-  is still 0.811, so single-linkage chaining remains. M3's keeper-similarity
-  safeguard (§6.5) is still needed.
-- The report shrinks from 14.5 MB to 1.6 MB.
+- The largest group has 16 images: median pair cosine 0.982, minimum 0.935. It
+  was 488 images at 0.92 / 4, and 129 at the first calibration's 0.965 / 10.
+  Chaining no longer dominates.
+- 112 of the 930 links come from the hash rule alone, all at cosine ≥ 0.855.
+- The report is 0.58 MB.
