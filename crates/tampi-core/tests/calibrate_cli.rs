@@ -109,3 +109,103 @@ fn calibrate_runs_end_to_end_on_synthetic_labels() {
     assert!(rec.balanced.precision >= 0.95);
     assert_eq!(rec.sweep.len(), 59 * 13);
 }
+
+/// Every file under `root` as (rel_path, length, content hash).
+fn snapshot(root: &Path) -> Vec<(String, u64, u64)> {
+    use std::hash::{Hash, Hasher};
+    let mut out: Vec<(String, u64, u64)> = walk(root)
+        .into_iter()
+        .map(|p| {
+            let bytes = std::fs::read(&p).unwrap();
+            let mut h = std::collections::hash_map::DefaultHasher::new();
+            bytes.hash(&mut h);
+            (rel(&p, root), bytes.len() as u64, h.finish())
+        })
+        .collect();
+    out.sort();
+    out
+}
+
+fn walk(dir: &Path) -> Vec<PathBuf> {
+    let mut files = Vec::new();
+    for entry in std::fs::read_dir(dir).unwrap() {
+        let p = entry.unwrap().path();
+        if p.is_dir() { files.extend(walk(&p)) } else { files.push(p) }
+    }
+    files
+}
+
+#[test]
+fn pairs_suggest_refuses_out_inside_root_and_existing_session() {
+    let d = tempfile::tempdir().unwrap();
+    let root = d.path().join("ds");
+    common::write_scene_png(&root.join("a/x.png"), false);
+    let out = bench()
+        .arg("pairs-suggest")
+        .arg(&root)
+        .arg("--out")
+        .arg(root.join("calib"))
+        .args(["--model", "no-such-model.onnx"])
+        .output()
+        .unwrap();
+    assert_eq!(out.status.code(), Some(1));
+    let e = String::from_utf8_lossy(&out.stderr);
+    assert!(e.contains("inside") && !e.contains("export_onnx"), "{e}");
+    assert!(!root.join("calib").exists());
+
+    let calib = d.path().join("calib");
+    std::fs::create_dir_all(&calib).unwrap();
+    std::fs::write(calib.join("label.html"), "earlier session").unwrap();
+    let out = bench()
+        .arg("pairs-suggest")
+        .arg(&root)
+        .arg("--out")
+        .arg(&calib)
+        .args(["--model", "no-such-model.onnx"])
+        .output()
+        .unwrap();
+    assert_eq!(out.status.code(), Some(1));
+    let e = String::from_utf8_lossy(&out.stderr);
+    assert!(e.contains("already exists") && !e.contains("export_onnx"), "{e}");
+    assert_eq!(std::fs::read_to_string(calib.join("label.html")).unwrap(), "earlier session");
+}
+
+#[test]
+fn pairs_suggest_copies_and_never_touches_the_dataset() {
+    let Some(model) = common::model_path() else { return };
+    let d = tempfile::tempdir().unwrap();
+    let root = d.path().join("ds");
+    let source = common::workspace().join("fixtures").join("source");
+    tampi_core::synth::write_family(&source.join("src01.jpg"), &root.join("Brown spot")).unwrap();
+    tampi_core::synth::write_family(&source.join("src24.jpg"), &root.join("leaf")).unwrap();
+    let before = snapshot(&root);
+    let calib = d.path().join("calib");
+    let out = bench()
+        .arg("pairs-suggest")
+        .arg(&root)
+        .arg("--out")
+        .arg(&calib)
+        .args(["--per-class", "4"])
+        .arg("--model")
+        .arg(&model)
+        .output()
+        .unwrap();
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    assert_eq!(out.status.code(), Some(0), "{}", String::from_utf8_lossy(&out.stderr));
+    assert!(stdout.contains("suggested 8 pairs from 2 classes"), "{stdout}");
+    assert_eq!(snapshot(&root), before);
+
+    let todo = std::fs::read_to_string(calib.join("pairs-todo.csv")).unwrap();
+    let mut lines = todo.lines();
+    assert_eq!(lines.next(), Some("path_a,path_b,label"));
+    let rows: Vec<Vec<&str>> = lines.map(|l| l.split(',').collect()).collect();
+    assert_eq!(rows.len(), 8);
+    assert!(rows.iter().all(|r| r.len() == 3 && r[2].is_empty()), "{todo}");
+    let mut named: Vec<String> = rows.iter().flat_map(|r| [r[0].to_string(), r[1].to_string()]).collect();
+    named.sort();
+    named.dedup();
+    let mut copied: Vec<String> = walk(&calib.join("images")).iter().map(|p| rel(p, &calib.join("images"))).collect();
+    copied.sort();
+    assert_eq!(copied, named);
+    assert!(calib.join("label.html").is_file());
+}

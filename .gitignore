@@ -5,3 +5,5 @@
 __pycache__/
 .venv/
 node_modules/
+/calibration/label.html
+/calibration/pairs-todo.csv

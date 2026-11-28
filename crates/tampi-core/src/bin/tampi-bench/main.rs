@@ -3,6 +3,7 @@
 mod calibrate;
 mod paths;
 mod run;
+mod suggest;
 
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -78,6 +79,27 @@ enum Command {
         #[arg(long)]
         record: Option<PathBuf>,
     },
+    /// Propose pairs to label: copy their images and write a labelling page.
+    PairsSuggest {
+        /// Dataset root; each immediate subfolder is a class. Never written to.
+        root: PathBuf,
+        /// Output folder (outside ROOT): images/, pairs-todo.csv, label.html.
+        #[arg(long, default_value_os_t = PathBuf::from("calibration"))]
+        out: PathBuf,
+        /// Pairs per class: half neighbours in file order, half look-alikes.
+        #[arg(long, default_value_t = 16, value_parser = clap::value_parser!(u32).range(2..=1000))]
+        per_class: u32,
+        /// Only include this class (repeatable) [default: all classes]
+        #[arg(long = "class", value_name = "NAME")]
+        classes: Vec<String>,
+        #[arg(long, default_value_t = 42)]
+        seed: u64,
+        /// ONNX model [default: $TAMPI_MODEL, then models/dinov3-vits16.onnx]
+        #[arg(long)]
+        model: Option<PathBuf>,
+        #[arg(long, value_enum, default_value = "fast")]
+        mode: ModeArg,
+    },
 }
 
 fn parse_t_embed(s: &str) -> Result<f32, String> {
@@ -95,6 +117,9 @@ fn main() -> ExitCode {
         }
         Command::Calibrate { images, pairs, model, mode, record } => {
             calibrate::cmd_calibrate(images, pairs, model, mode.into(), record)
+        }
+        Command::PairsSuggest { root, out, per_class, classes, seed, model, mode } => {
+            suggest::cmd_pairs_suggest(root, out, per_class as usize, classes, seed, model, mode.into())
         }
     };
     match result {
