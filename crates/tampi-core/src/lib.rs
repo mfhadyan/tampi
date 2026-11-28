@@ -1,17 +1,21 @@
 //! Tampi core: offline near-duplicate image detection.
 
+pub mod calibrate;
 pub mod compare;
 pub mod decode;
 pub mod encoder;
 pub mod error;
 pub mod features;
 pub mod group;
+pub mod label_page;
 pub mod mem;
 pub mod onnx;
 pub mod pipeline;
 pub mod preprocess;
+pub mod presets;
 pub mod report;
 pub mod scan;
+pub mod suggest;
 pub mod synth;
 
 #[cfg(test)]

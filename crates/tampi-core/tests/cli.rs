@@ -73,3 +73,33 @@ fn run_writes_report_json() {
         r.groups.iter().find(|g| g.members.iter().any(|&i| r.images[i].rel_path == "a/x.png")).expect("x in a group");
     assert!(g.members.iter().any(|&i| r.images[i].rel_path == "a/x_copy.png"));
 }
+
+#[test]
+fn run_uses_the_requested_sensitivity() {
+    use tampi_core::compare::Thresholds;
+    use tampi_core::presets::{LOOSE, STRICT};
+    let Some(model) = common::model_path() else { return };
+    let d = tempfile::tempdir().unwrap();
+    common::write_scene_png(&d.path().join("ds/a/x.png"), false);
+    std::fs::copy(d.path().join("ds/a/x.png"), d.path().join("ds/a/x_copy.png")).unwrap();
+    common::write_scene_png(&d.path().join("ds/a/y.png"), true);
+    let report = d.path().join("r.json");
+    let thresholds = |extra: &[&str]| -> Thresholds {
+        let st = std::process::Command::new(env!("CARGO_BIN_EXE_tampi-bench"))
+            .arg("run")
+            .arg(d.path().join("ds"))
+            .arg("--model")
+            .arg(&model)
+            .args(extra)
+            .arg("--out")
+            .arg(&report)
+            .status()
+            .unwrap();
+        assert!(st.success());
+        let r: tampi_core::report::RunReport =
+            serde_json::from_str(&std::fs::read_to_string(&report).unwrap()).unwrap();
+        r.settings.thresholds
+    };
+    assert_eq!(thresholds(&["--sensitivity", "strict"]), STRICT);
+    assert_eq!(thresholds(&["--sensitivity", "loose", "--t-hash", "0"]), Thresholds { embed: LOOSE.embed, hash: 0 });
+}

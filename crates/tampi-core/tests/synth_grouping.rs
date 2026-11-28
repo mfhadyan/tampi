@@ -5,14 +5,20 @@
 //! the same plant, and across families those would link variants to their
 //! source through sibling photos.
 //!
-//! With the M0 placeholder thresholds (`T_embed = 0.92`, `T_hash = 4`), the
-//! photometric variants (exact copy, JPEG q70, brightness ±10 %) pair directly
-//! with their source by a wide margin, but the geometric extremes (rotation ±3°
-//! with black corners, 8 % crop, 5 % shift) score cosine ≈ 0.86–0.95 on
-//! close-up leaf photos and do not all group. Synthetic data must not choose
-//! thresholds (§9.1), so the full criterion waits for M1's calibrated presets:
-//! it is `#[ignore]`d below, and the CI test asserts the photometric part and
-//! reports the geometric part.
+//! Synthetic data never chooses thresholds (§9.1); the presets come from the
+//! owner's labelled pairs (`docs/calibration.json`). The photometric variants
+//! (exact copy, JPEG q70, brightness ±10 %) must pair directly with their
+//! source at the default (Balanced) preset; the test also reports how the
+//! geometric variants fare there. The full §9.1 criterion, every variant in its
+//! source's group, runs at the **Loose** preset: §9.1 asks whether synthetic
+//! near-duplicates are found at all, and the M1 plan settles that it is judged
+//! at Loose, not at the default.
+//!
+//! At Loose (0.945 / 4) that test still fails: 34 of 176 geometric variants
+//! fall out (18 shift 5 %, 10 crop 8 %, 6 rotation ±3°). The owner chose to keep
+//! it ignored (M1, O3) until the shift-tolerant patch-token stage;
+//! `docs/benchmarks.md` records the gap. Run it with
+//! `cargo test --test synth_grouping -- --ignored`.
 mod common;
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -46,8 +52,8 @@ fn is_photometric(rel_path: &str) -> bool {
 }
 
 /// Write one class folder per `fixtures/source` photo holding its family, then
-/// run the default pipeline (within-class comparison).
-fn synth_report() -> Option<(RunReport, usize)> {
+/// run the pipeline at `thresholds` (within-class comparison).
+fn synth_report(thresholds: Thresholds) -> Option<(RunReport, usize)> {
     let model = common::model_path()?;
     let out = tempfile::tempdir().unwrap();
     let mut sources: Vec<PathBuf> = std::fs::read_dir(common::workspace().join("fixtures").join("source"))
@@ -65,7 +71,7 @@ fn synth_report() -> Option<(RunReport, usize)> {
     let cfg = tampi_core::pipeline::RunConfig {
         root: out.path().into(),
         classes: None,
-        thresholds: Thresholds::default(),
+        thresholds,
         cross_class: false,
         mode,
     };
@@ -130,7 +136,7 @@ fn purity(r: &RunReport) -> usize {
 
 #[test]
 fn photometric_variants_group_with_their_source() {
-    let Some((r, families)) = synth_report() else { return };
+    let Some((r, families)) = synth_report(Thresholds::default()) else { return };
     // Families must be judged on their own: a variant reaching its source only
     // through another photo of the same subject proves nothing about the variant.
     assert_eq!(purity(&r), 0, "groups mix families, so sibling photos can rescue variants");
@@ -160,9 +166,9 @@ fn photometric_variants_group_with_their_source() {
 }
 
 #[test]
-#[ignore = "SPEC §13 v1 criterion; enable once M1 calibrates the thresholds (0.92 is a placeholder)"]
+#[ignore = "SPEC §9.1 at Loose: 34 of 176 geometric variants fall out (18 shift, 10 crop, 6 rotation); kept ignored by the owner (M1 O3)"]
 fn every_synthetic_variant_groups_with_its_source() {
-    let Some((r, _)) = synth_report() else { return };
+    let Some((r, _)) = synth_report(tampi_core::presets::LOOSE) else { return };
     assert_eq!(purity(&r), 0);
     let missing = fell_out(&r);
     assert!(missing.is_empty(), "variants that fell out: {missing:?}");

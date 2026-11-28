@@ -118,39 +118,48 @@ fn ms_since(t: Instant) -> u64 {
     t.elapsed().as_millis() as u64
 }
 
-/// Run the whole M0 pipeline over `config.root`.
+fn worker_pool(mode: Mode) -> Result<rayon::ThreadPool> {
+    rayon::ThreadPoolBuilder::new()
+        .num_threads(mode.worker_threads())
+        .build()
+        .map_err(|e| Error::Io { path: PathBuf::new(), source: std::io::Error::other(e) })
+}
+
+/// Everything Tampi computes for one decoded image.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ImageFeatures {
+    pub width: u32,
+    pub height: u32,
+    pub sharpness: f32,
+    pub dhash: u64,
+    pub timestamp: i64,
+    pub timestamp_source: TimestampSource,
+    pub embedding: Embedding,
+}
+
+/// One image's features, or why it was skipped.
+pub type FeatureResult = std::result::Result<ImageFeatures, SkipReason>;
+
+/// Decode, featurize and encode `entries`; the output is index-aligned with them.
 ///
 /// A rayon pool of `mode.worker_threads()` reads, decodes and featurizes
 /// images and sends them through a channel bounded at `2 * batch_size`; the
-/// calling thread batches the tensors into `encoder`. Setting `cancel` stops
-/// the run at the next image and returns [`Error::Cancelled`].
-pub fn run(
-    config: &RunConfig,
+/// calling thread batches the tensors into `encoder`. Emits [`Phase::Encode`]
+/// progress. Setting `cancel` stops at the next image and returns
+/// [`Error::Cancelled`].
+pub fn extract_features(
+    entries: &[ImageEntry],
     encoder: &mut dyn Encoder,
+    mode: Mode,
     on_progress: &dyn Fn(Progress),
     cancel: &AtomicBool,
-) -> Result<RunReport> {
-    let t_total = Instant::now();
+) -> Result<Vec<FeatureResult>> {
     if cancel.load(Ordering::SeqCst) {
         return Err(Error::Cancelled);
     }
-
-    // Scan.
-    let t_scan = Instant::now();
-    on_progress(Progress { phase: Phase::Scan, done: 0, total: 1 });
-    let scanned = scan(&config.root, config.classes.as_deref())?;
-    on_progress(Progress { phase: Phase::Scan, done: 1, total: 1 });
-    let scan_ms = ms_since(t_scan);
-
-    // Decode + encode.
-    let t_encode = Instant::now();
-    let entries = &scanned.images;
     let total = entries.len();
-    let batch_size = config.mode.batch_size().max(1);
-    let pool = rayon::ThreadPoolBuilder::new()
-        .num_threads(config.mode.worker_threads())
-        .build()
-        .map_err(|e| Error::Io { path: config.root.clone(), source: std::io::Error::other(e) })?;
+    let batch_size = mode.batch_size().max(1);
+    let pool = worker_pool(mode)?;
 
     let mut analyzed: Vec<Option<Outcome>> = (0..total).map(|_| None).collect();
     let mut embeddings: Vec<Option<Embedding>> = vec![None; total];
@@ -243,6 +252,54 @@ pub fn run(
     if cancelled || cancel.load(Ordering::SeqCst) {
         return Err(Error::Cancelled);
     }
+
+    entries
+        .iter()
+        .enumerate()
+        .map(|(i, entry)| match analyzed[i].take() {
+            Some(Ok(a)) => {
+                let Some(embedding) = embeddings[i] else {
+                    return Err(Error::Model(format!("no embedding for {}", entry.rel_path)));
+                };
+                Ok(Ok(ImageFeatures {
+                    width: a.width,
+                    height: a.height,
+                    sharpness: a.sharpness,
+                    dhash: a.dhash,
+                    timestamp: a.timestamp,
+                    timestamp_source: a.timestamp_source,
+                    embedding,
+                }))
+            }
+            Some(Err(reason)) => Ok(Err(reason)),
+            None => Err(Error::Cancelled),
+        })
+        .collect()
+}
+
+/// Run the whole M0 pipeline over `config.root`: scan, [`extract_features`],
+/// compare, group. Setting `cancel` returns [`Error::Cancelled`].
+pub fn run(
+    config: &RunConfig,
+    encoder: &mut dyn Encoder,
+    on_progress: &dyn Fn(Progress),
+    cancel: &AtomicBool,
+) -> Result<RunReport> {
+    let t_total = Instant::now();
+    if cancel.load(Ordering::SeqCst) {
+        return Err(Error::Cancelled);
+    }
+
+    // Scan.
+    let t_scan = Instant::now();
+    on_progress(Progress { phase: Phase::Scan, done: 0, total: 1 });
+    let scanned = scan(&config.root, config.classes.as_deref())?;
+    on_progress(Progress { phase: Phase::Scan, done: 1, total: 1 });
+    let scan_ms = ms_since(t_scan);
+
+    // Decode + encode.
+    let t_encode = Instant::now();
+    let features = extract_features(&scanned.images, encoder, config.mode, on_progress, cancel)?;
     let encode_ms = ms_since(t_encode);
 
     // Dense images in scan order; decode failures join the scan skips.
@@ -250,34 +307,31 @@ pub fn run(
     let mut images = Vec::new();
     let mut dense_embeddings = Vec::new();
     let mut hashes = Vec::new();
-    for (i, entry) in entries.iter().enumerate() {
-        match analyzed[i].take() {
-            Some(Ok(a)) => {
-                let Some(embedding) = embeddings[i] else {
-                    return Err(Error::Model(format!("no embedding for {}", entry.rel_path)));
-                };
+    for (entry, result) in scanned.images.iter().zip(features) {
+        match result {
+            Ok(f) => {
                 images.push(ImageRecord {
                     id: images.len(),
                     class: entry.class.clone(),
                     rel_path: entry.rel_path.clone(),
-                    width: a.width,
-                    height: a.height,
+                    width: f.width,
+                    height: f.height,
                     file_size: entry.file_size,
-                    sharpness: a.sharpness,
-                    timestamp: a.timestamp,
-                    timestamp_source: a.timestamp_source,
-                    dhash: dhash_hex(a.dhash),
+                    sharpness: f.sharpness,
+                    timestamp: f.timestamp,
+                    timestamp_source: f.timestamp_source,
+                    dhash: dhash_hex(f.dhash),
                 });
-                dense_embeddings.push(embedding);
-                hashes.push(a.dhash);
+                dense_embeddings.push(f.embedding);
+                hashes.push(f.dhash);
             }
-            Some(Err(reason)) => skipped.push(SkippedFile { rel_path: entry.rel_path.clone(), reason }),
-            None => return Err(Error::Cancelled),
+            Err(reason) => skipped.push(SkippedFile { rel_path: entry.rel_path.clone(), reason }),
         }
     }
     skipped.sort_by(|a, b| a.rel_path.cmp(&b.rel_path));
 
     // Compare.
+    let pool = worker_pool(config.mode)?;
     let t_compare = Instant::now();
     on_progress(Progress { phase: Phase::Compare, done: 0, total: 1 });
     let mut class_names: Vec<&str> = Vec::new();
@@ -371,7 +425,8 @@ mod tests {
         RunConfig {
             root: root.into(),
             classes: None,
-            thresholds: Thresholds::default(),
+            // M0's thresholds: these tests are about GridEncoder behaviour, not calibrated values.
+            thresholds: Thresholds { embed: 0.92, hash: 4 },
             cross_class: false,
             mode: Mode::Fast,
         }
@@ -516,6 +571,27 @@ mod tests {
         assert_eq!(phases, vec![Phase::Scan, Phase::Encode, Phase::Compare, Phase::Group]);
         let last_encode = events.iter().rev().find(|e| e.phase == Phase::Encode).unwrap();
         assert_eq!((last_encode.done, last_encode.total), (3, 3));
+    }
+
+    #[test]
+    fn extract_features_is_index_aligned_and_reports_skips() {
+        let d = tempfile::tempdir().unwrap();
+        write_png(d.path(), "a/1.png", &img_a());
+        std::fs::write(d.path().join("a/2.jpg"), b"garbage").unwrap();
+        write_png(d.path(), "a/3.png", &img_c());
+        let entries = crate::scan::scan(d.path(), None).unwrap().images;
+        let out = extract_features(&entries, &mut GridEncoder, Mode::Fast, &|_| {}, &AtomicBool::new(false)).unwrap();
+        assert_eq!(out.len(), 3);
+        assert!(matches!(out[1], Err(SkipReason::DecodeFailed(_))));
+        let want = GridEncoder.encode_batch(&[to_input_tensor(&img_a())]).unwrap()[0];
+        assert!(cosine(&out[0].as_ref().unwrap().embedding, &want) > 0.9999);
+        assert_eq!(out[2].as_ref().unwrap().width, 320);
+    }
+
+    #[test]
+    fn extract_features_on_no_entries_is_empty() {
+        let out = extract_features(&[], &mut GridEncoder, Mode::Background, &|_| {}, &AtomicBool::new(false)).unwrap();
+        assert!(out.is_empty());
     }
 
     #[test]
