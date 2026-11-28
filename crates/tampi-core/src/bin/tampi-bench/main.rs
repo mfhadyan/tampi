@@ -9,7 +9,9 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use clap::{Parser, Subcommand, ValueEnum};
+use tampi_core::compare::Thresholds;
 use tampi_core::pipeline::Mode;
+use tampi_core::presets::Sensitivity;
 
 #[derive(Parser)]
 #[command(name = "tampi-bench", version, about = "Tampi core benchmark and test harness")]
@@ -33,6 +35,23 @@ impl From<ModeArg> for Mode {
     }
 }
 
+#[derive(Clone, Copy, ValueEnum)]
+enum SensitivityArg {
+    Strict,
+    Balanced,
+    Loose,
+}
+
+impl From<SensitivityArg> for Sensitivity {
+    fn from(s: SensitivityArg) -> Sensitivity {
+        match s {
+            SensitivityArg::Strict => Sensitivity::Strict,
+            SensitivityArg::Balanced => Sensitivity::Balanced,
+            SensitivityArg::Loose => Sensitivity::Loose,
+        }
+    }
+}
+
 #[derive(Subcommand)]
 enum Command {
     /// Write a near-duplicate family (9 files) for every image directly in INPUT_DIR.
@@ -46,12 +65,15 @@ enum Command {
         model: Option<PathBuf>,
         #[arg(long, value_enum, default_value = "fast")]
         mode: ModeArg,
-        /// Cosine threshold, in [-1, 1].
-        #[arg(long, default_value_t = 0.92, value_parser = parse_t_embed)]
-        t_embed: f32,
-        /// dHash Hamming threshold, in 0..=64.
-        #[arg(long, default_value_t = 4, value_parser = clap::value_parser!(u32).range(0..=64))]
-        t_hash: u32,
+        /// Calibrated sensitivity preset.
+        #[arg(long, value_enum, default_value = "balanced")]
+        sensitivity: SensitivityArg,
+        /// Advanced: cosine threshold in [-1, 1], overriding the preset's.
+        #[arg(long, value_parser = parse_t_embed)]
+        t_embed: Option<f32>,
+        /// Advanced: dHash Hamming threshold in 0..=64, overriding the preset's.
+        #[arg(long, value_parser = clap::value_parser!(u32).range(0..=64))]
+        t_hash: Option<u32>,
         /// Also pair images from different classes.
         #[arg(long)]
         cross_class: bool,
@@ -112,8 +134,10 @@ fn main() -> ExitCode {
     let result = match cli.command {
         Command::Synth { input, output } => tampi_core::synth::synth_dir(&input, &output)
             .map(|n| println!("wrote {n} families (9 files each) to {}", output.display())),
-        Command::Run { root, model, mode, t_embed, t_hash, cross_class, classes, out } => {
-            run::cmd_run(root, model, mode.into(), t_embed, t_hash, cross_class, classes, out)
+        Command::Run { root, model, mode, sensitivity, t_embed, t_hash, cross_class, classes, out } => {
+            let preset = Sensitivity::from(sensitivity).thresholds();
+            let thresholds = Thresholds { embed: t_embed.unwrap_or(preset.embed), hash: t_hash.unwrap_or(preset.hash) };
+            run::cmd_run(root, model, mode.into(), thresholds, cross_class, classes, out)
         }
         Command::Calibrate { images, pairs, model, mode, record } => {
             calibrate::cmd_calibrate(images, pairs, model, mode.into(), record)

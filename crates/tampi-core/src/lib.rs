@@ -12,6 +12,7 @@ pub mod mem;
 pub mod onnx;
 pub mod pipeline;
 pub mod preprocess;
+pub mod presets;
 pub mod report;
 pub mod scan;
 pub mod suggest;

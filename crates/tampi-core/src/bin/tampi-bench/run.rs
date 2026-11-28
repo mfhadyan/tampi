@@ -67,8 +67,7 @@ pub fn cmd_run(
     root: PathBuf,
     model: Option<PathBuf>,
     mode: Mode,
-    t_embed: f32,
-    t_hash: u32,
+    thresholds: Thresholds,
     cross_class: bool,
     classes: Vec<String>,
     out: Option<PathBuf>,
@@ -92,7 +91,7 @@ pub fn cmd_run(
     let config = RunConfig {
         root,
         classes: if classes.is_empty() { None } else { Some(classes) },
-        thresholds: Thresholds { embed: t_embed, hash: t_hash },
+        thresholds,
         cross_class,
         mode,
     };

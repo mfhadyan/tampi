@@ -20,9 +20,9 @@ impl Thresholds {
 }
 
 impl Default for Thresholds {
-    /// Placeholders until M1 calibrates them (SPEC §6).
+    /// The calibrated Balanced preset ([`crate::presets::BALANCED`]).
     fn default() -> Self {
-        Thresholds { embed: 0.92, hash: 4 }
+        crate::presets::BALANCED
     }
 }
 
@@ -74,13 +74,11 @@ mod tests {
         l2_normalize(&mut e);
         e
     }
+    /// M0's thresholds: these tests are about the rule, not the calibrated values.
+    const T: Thresholds = Thresholds { embed: 0.92, hash: 4 };
+
     fn pairs(c: &[Candidate]) -> Vec<(usize, usize)> {
         c.iter().map(|c| (c.a, c.b)).collect()
-    }
-
-    #[test]
-    fn defaults_match_spec() {
-        assert_eq!(Thresholds::default(), Thresholds { embed: 0.92, hash: 4 });
     }
 
     #[test]
@@ -89,7 +87,7 @@ mod tests {
         let b = unit(&[(0, 0.95), (1, 0.312_25)]); // cos(a,b) = 0.95
         let c = unit(&[(0, 0.90), (2, 0.435_89)]); // cos(a,c) = 0.90, cos(b,c) = 0.855
         let h = [0u64, u64::MAX, 0x5555_5555_5555_5555];
-        let got = find_candidates(&[a, b, c], &h, &[0, 0, 0], false, Thresholds::default());
+        let got = find_candidates(&[a, b, c], &h, &[0, 0, 0], false, T);
         assert_eq!(pairs(&got), vec![(0, 1)]);
         assert!((got[0].cosine - 0.95).abs() < 1e-4);
         assert_eq!(got[0].hamming, 64);
@@ -99,14 +97,14 @@ mod tests {
     fn hash_rule_is_inclusive() {
         let e = [unit(&[(0, 1.0)]), unit(&[(1, 1.0)]), unit(&[(2, 1.0)])]; // orthogonal
         let h = [0u64, 0b1111, 0b1_1111_0000_0000]; // 0–1: 4 bits, 0–2: 5, 1–2: 9
-        assert_eq!(pairs(&find_candidates(&e, &h, &[0, 0, 0], false, Thresholds::default())), vec![(0, 1)]);
+        assert_eq!(pairs(&find_candidates(&e, &h, &[0, 0, 0], false, T)), vec![(0, 1)]);
     }
 
     #[test]
     fn classes_gate_pairs_unless_cross_class() {
         let e = unit(&[(0, 1.0)]);
         let h = [7u64; 3];
-        let t = Thresholds::default();
+        let t = T;
         assert_eq!(pairs(&find_candidates(&[e, e, e], &h, &[0, 1, 1], false, t)), vec![(1, 2)]);
         assert_eq!(pairs(&find_candidates(&[e, e, e], &h, &[0, 1, 1], true, t)), vec![(0, 1), (0, 2), (1, 2)]);
     }
@@ -147,7 +145,7 @@ mod tests {
             }
         }
         let class_ids: Vec<u32> = (0..300).map(|i| (i % 3) as u32).collect();
-        let t = Thresholds::default();
+        let t = T;
         for cross_class in [false, true] {
             let mut expected = Vec::new();
             for a in 0..300 {

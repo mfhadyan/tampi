@@ -425,7 +425,8 @@ mod tests {
         RunConfig {
             root: root.into(),
             classes: None,
-            thresholds: Thresholds::default(),
+            // M0's thresholds: these tests are about GridEncoder behaviour, not calibrated values.
+            thresholds: Thresholds { embed: 0.92, hash: 4 },
             cross_class: false,
             mode: Mode::Fast,
         }
