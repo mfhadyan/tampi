@@ -324,7 +324,7 @@ fn presets_follow_the_documented_rules() {
     let p = choose_presets(&sweep(&graded_pairs())).unwrap();
     assert_eq!((p.balanced.thresholds, p.balanced.confusion), (Thresholds { embed: 0.895, hash: 0 }, Confusion { tp: 21, fp: 1, fn_: 19, tn: 40 }));
     assert_eq!((p.strict.thresholds, p.strict.confusion), (Thresholds { embed: 0.935, hash: 0 }, Confusion { tp: 13, fp: 0, fn_: 27, tn: 41 }));
-    assert_eq!((p.loose.thresholds, p.loose.confusion), (Thresholds { embed: 0.865, hash: 0 }, Confusion { tp: 27, fp: 4, fn_: 13, tn: 37 }));
+    assert_eq!((p.loose.thresholds, p.loose.confusion), (Thresholds { embed: 0.855, hash: 0 }, Confusion { tp: 29, fp: 5, fn_: 11, tn: 36 }));
     assert!(!p.strict_is_balanced);
 }
 

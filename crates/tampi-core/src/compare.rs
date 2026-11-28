@@ -12,6 +12,13 @@ pub struct Thresholds {
     pub hash: u32,
 }
 
+impl Thresholds {
+    /// The §6.4 rule: a duplicate candidate when `cosine ≥ embed` or `hamming ≤ hash`.
+    pub fn accepts(&self, cosine: f32, hamming: u32) -> bool {
+        cosine >= self.embed || hamming <= self.hash
+    }
+}
+
 impl Default for Thresholds {
     /// Placeholders until M1 calibrates them (SPEC §6).
     fn default() -> Self {
@@ -46,7 +53,7 @@ pub fn find_candidates(
                 }
                 let hamming = hamming(hashes[a], hashes[b]);
                 let cosine = cosine(&embeddings[a], &embeddings[b]);
-                (cosine >= t.embed || hamming <= t.hash).then_some(Candidate { a, b, cosine, hamming })
+                t.accepts(cosine, hamming).then_some(Candidate { a, b, cosine, hamming })
             })
         })
         .collect();

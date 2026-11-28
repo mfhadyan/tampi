@@ -14,6 +14,8 @@ pub enum Error {
     Decode(String),
     #[error("model error: {0}")]
     Model(String),
+    #[error("calibration: {0}")]
+    Calibration(String),
     #[error("cancelled")]
     Cancelled,
 }

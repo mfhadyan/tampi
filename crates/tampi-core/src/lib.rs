@@ -1,5 +1,6 @@
 //! Tampi core: offline near-duplicate image detection.
 
+pub mod calibrate;
 pub mod compare;
 pub mod decode;
 pub mod encoder;
