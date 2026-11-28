@@ -209,3 +209,23 @@ fn pairs_suggest_copies_and_never_touches_the_dataset() {
     assert_eq!(copied, named);
     assert!(calib.join("label.html").is_file());
 }
+
+#[test]
+fn compare_imagededup_names_a_missing_script() {
+    let d = tempfile::tempdir().unwrap();
+    let script = d.path().join("missing.py");
+    let out = bench()
+        .arg("compare-imagededup")
+        .arg("--images")
+        .arg(d.path().join("none"))
+        .arg("--pairs")
+        .arg(d.path().join("pairs.csv"))
+        .arg("--script")
+        .arg(&script)
+        .args(["--model", "no-such-model.onnx"])
+        .output()
+        .unwrap();
+    assert_eq!(out.status.code(), Some(1));
+    let e = String::from_utf8_lossy(&out.stderr);
+    assert!(e.contains("missing.py") && !e.contains("SPEC §9.2"), "{e}");
+}

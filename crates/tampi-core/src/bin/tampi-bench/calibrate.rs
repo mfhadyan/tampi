@@ -53,15 +53,21 @@ pub fn load_data(images: &Path, pairs_file: &Path) -> Result<CalibrationData> {
     Ok(CalibrationData { scan, labels, pairs })
 }
 
-/// Load the model and extract features for every scanned image. Returns the model ID too.
-pub fn extract(data: &CalibrationData, model: Option<PathBuf>, mode: Mode) -> Result<(String, Vec<FeatureResult>)> {
+/// Load the model and extract features for every scanned image. Returns the
+/// model ID and the encode time in seconds (model loading excluded) too.
+pub fn extract(
+    data: &CalibrationData,
+    model: Option<PathBuf>,
+    mode: Mode,
+) -> Result<(String, Vec<FeatureResult>, f64)> {
     let model = model.unwrap_or_else(default_model);
     let mut encoder = OnnxEncoder::new(&model, mode.intra_threads())?;
     eprintln!("model {} ({})", model.display(), encoder.model_id());
     let printer = ProgressPrinter::new();
+    let started = std::time::Instant::now();
     let features =
         extract_features(&data.scan.images, &mut encoder, mode, &|p| printer.on_progress(p), &AtomicBool::new(false))?;
-    Ok((encoder.model_id().to_string(), features))
+    Ok((encoder.model_id().to_string(), features, started.elapsed().as_secs_f64()))
 }
 
 /// Score every labelled pair. A labelled image that failed to decode is an
@@ -155,7 +161,7 @@ pub fn cmd_calibrate(
         });
     }
     let data = load_data(&images, &pairs)?;
-    let (model_id, features) = extract(&data, model, mode)?;
+    let (model_id, features, _) = extract(&data, model, mode)?;
     let scored = score(&data, &features)?;
     let points = sweep(&scored);
     let presets = choose_presets(&points)?;

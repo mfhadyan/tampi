@@ -1,6 +1,7 @@
 //! `tampi-bench`: command-line harness for the Tampi core.
 
 mod calibrate;
+mod imagededup;
 mod paths;
 mod run;
 mod suggest;
@@ -122,6 +123,21 @@ enum Command {
         #[arg(long, value_enum, default_value = "fast")]
         mode: ModeArg,
     },
+    /// Score imagededup 0.3.3 (PHash, CNN) and Tampi on the same labelled pairs.
+    CompareImagededup {
+        /// Folder the pair paths are relative to.
+        #[arg(long, default_value_os_t = Path::new("calibration").join("images"))]
+        images: PathBuf,
+        /// Labelled pairs: path_a,path_b,label (dup or not_dup).
+        #[arg(long, default_value_os_t = Path::new("calibration").join("pairs.csv"))]
+        pairs: PathBuf,
+        /// ONNX model [default: $TAMPI_MODEL, then models/dinov3-vits16.onnx]
+        #[arg(long)]
+        model: Option<PathBuf>,
+        /// The Python side, run with `uv run`.
+        #[arg(long, default_value_os_t = Path::new("scripts").join("compare_imagededup.py"))]
+        script: PathBuf,
+    },
 }
 
 fn parse_t_embed(s: &str) -> Result<f32, String> {
@@ -144,6 +160,9 @@ fn main() -> ExitCode {
         }
         Command::PairsSuggest { root, out, per_class, classes, seed, model, mode } => {
             suggest::cmd_pairs_suggest(root, out, per_class as usize, classes, seed, model, mode.into())
+        }
+        Command::CompareImagededup { images, pairs, model, script } => {
+            imagededup::cmd_compare_imagededup(images, pairs, model, script)
         }
     };
     match result {
