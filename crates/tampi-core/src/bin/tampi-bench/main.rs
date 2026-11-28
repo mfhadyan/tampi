@@ -1,0 +1,86 @@
+//! `tampi-bench`: command-line harness for the Tampi core.
+
+mod paths;
+mod run;
+
+use std::path::PathBuf;
+use std::process::ExitCode;
+
+use clap::{Parser, Subcommand, ValueEnum};
+use tampi_core::pipeline::Mode;
+
+#[derive(Parser)]
+#[command(name = "tampi-bench", version, about = "Tampi core benchmark and test harness")]
+struct Cli {
+    #[command(subcommand)]
+    command: Command,
+}
+
+#[derive(Clone, Copy, ValueEnum)]
+enum ModeArg {
+    Fast,
+    Background,
+}
+
+impl From<ModeArg> for Mode {
+    fn from(m: ModeArg) -> Mode {
+        match m {
+            ModeArg::Fast => Mode::Fast,
+            ModeArg::Background => Mode::Background,
+        }
+    }
+}
+
+#[derive(Subcommand)]
+enum Command {
+    /// Write a near-duplicate family (9 files) for every image directly in INPUT_DIR.
+    Synth { input: PathBuf, output: PathBuf },
+    /// Scan a class-folder dataset and write a JSON report of duplicate groups.
+    Run {
+        /// Dataset root; each immediate subfolder is a class.
+        root: PathBuf,
+        /// ONNX model [default: $TAMPI_MODEL, then models/dinov3-vits16.onnx]
+        #[arg(long)]
+        model: Option<PathBuf>,
+        #[arg(long, value_enum, default_value = "fast")]
+        mode: ModeArg,
+        /// Cosine threshold, in [-1, 1].
+        #[arg(long, default_value_t = 0.92, value_parser = parse_t_embed)]
+        t_embed: f32,
+        /// dHash Hamming threshold, in 0..=64.
+        #[arg(long, default_value_t = 4, value_parser = clap::value_parser!(u32).range(0..=64))]
+        t_hash: u32,
+        /// Also pair images from different classes.
+        #[arg(long)]
+        cross_class: bool,
+        /// Only include this class (repeatable) [default: all classes]
+        #[arg(long = "class", value_name = "NAME")]
+        classes: Vec<String>,
+        /// Write the report here instead of stdout.
+        #[arg(long)]
+        out: Option<PathBuf>,
+    },
+}
+
+fn parse_t_embed(s: &str) -> Result<f32, String> {
+    let v: f32 = s.parse().map_err(|e| format!("{e}"))?;
+    if (-1.0..=1.0).contains(&v) { Ok(v) } else { Err(format!("{v} is not in [-1, 1]")) }
+}
+
+fn main() -> ExitCode {
+    let cli = Cli::parse();
+    let result = match cli.command {
+        Command::Synth { input, output } => tampi_core::synth::synth_dir(&input, &output)
+            .map(|n| println!("wrote {n} families (9 files each) to {}", output.display())),
+        Command::Run { root, model, mode, t_embed, t_hash, cross_class, classes, out } => {
+            run::cmd_run(root, model, mode.into(), t_embed, t_hash, cross_class, classes, out)
+        }
+    };
+    match result {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(e) => {
+            eprintln!("error: {e}");
+            ExitCode::from(1)
+        }
+    }
+}

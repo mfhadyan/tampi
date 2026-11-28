@@ -1,104 +1,19 @@
-//! `tampi-bench`: command-line harness for the Tampi core.
+//! `tampi-bench run` and the progress printer the commands share.
 
 use std::cell::{Cell, RefCell};
-use std::path::{Path, PathBuf};
-use std::process::ExitCode;
+use std::path::PathBuf;
 use std::sync::atomic::AtomicBool;
 use std::time::Instant;
 
-use clap::{Parser, Subcommand, ValueEnum};
 use tampi_core::compare::Thresholds;
 use tampi_core::encoder::Encoder;
 use tampi_core::onnx::OnnxEncoder;
 use tampi_core::pipeline::{Mode, Phase, Progress, RunConfig, run};
 
-#[derive(Parser)]
-#[command(name = "tampi-bench", version, about = "Tampi core benchmark and test harness")]
-struct Cli {
-    #[command(subcommand)]
-    command: Command,
-}
-
-#[derive(Clone, Copy, ValueEnum)]
-enum ModeArg {
-    Fast,
-    Background,
-}
-
-impl From<ModeArg> for Mode {
-    fn from(m: ModeArg) -> Mode {
-        match m {
-            ModeArg::Fast => Mode::Fast,
-            ModeArg::Background => Mode::Background,
-        }
-    }
-}
-
-#[derive(Subcommand)]
-enum Command {
-    /// Write a near-duplicate family (9 files) for every image directly in INPUT_DIR.
-    Synth { input: PathBuf, output: PathBuf },
-    /// Scan a class-folder dataset and write a JSON report of duplicate groups.
-    Run {
-        /// Dataset root; each immediate subfolder is a class.
-        root: PathBuf,
-        /// ONNX model [default: $TAMPI_MODEL, then models/dinov3-vits16.onnx]
-        #[arg(long)]
-        model: Option<PathBuf>,
-        #[arg(long, value_enum, default_value = "fast")]
-        mode: ModeArg,
-        /// Cosine threshold, in [-1, 1].
-        #[arg(long, default_value_t = 0.92, value_parser = parse_t_embed)]
-        t_embed: f32,
-        /// dHash Hamming threshold, in 0..=64.
-        #[arg(long, default_value_t = 4, value_parser = clap::value_parser!(u32).range(0..=64))]
-        t_hash: u32,
-        /// Also pair images from different classes.
-        #[arg(long)]
-        cross_class: bool,
-        /// Only include this class (repeatable) [default: all classes]
-        #[arg(long = "class", value_name = "NAME")]
-        classes: Vec<String>,
-        /// Write the report here instead of stdout.
-        #[arg(long)]
-        out: Option<PathBuf>,
-    },
-}
-
-fn parse_t_embed(s: &str) -> Result<f32, String> {
-    let v: f32 = s.parse().map_err(|e| format!("{e}"))?;
-    if (-1.0..=1.0).contains(&v) { Ok(v) } else { Err(format!("{v} is not in [-1, 1]")) }
-}
-
-/// Canonical form of `p`, which may not exist yet: its nearest existing
-/// ancestor is canonicalized and the missing components are appended.
-fn resolve(p: &Path) -> Option<PathBuf> {
-    let abs = std::path::absolute(p).ok()?;
-    let mut existing = abs.as_path();
-    let mut missing = Vec::new();
-    while !existing.exists() {
-        missing.push(existing.file_name()?);
-        existing = existing.parent()?;
-    }
-    let mut resolved = std::fs::canonicalize(existing).ok()?;
-    resolved.extend(missing.iter().rev());
-    Some(resolved)
-}
-
-/// Whether `path` is `root` or lies under it.
-fn is_inside(path: &Path, root: &Path) -> bool {
-    match (resolve(path), std::fs::canonicalize(root)) {
-        (Some(p), Ok(r)) => p.starts_with(r),
-        _ => false,
-    }
-}
-
-fn default_model() -> PathBuf {
-    std::env::var_os("TAMPI_MODEL").map(PathBuf::from).unwrap_or_else(|| Path::new("models").join("dinov3-vits16.onnx"))
-}
+use crate::paths::{default_model, is_inside};
 
 /// Progress to stderr: a line per phase change, and encode lines every 5 %.
-struct ProgressPrinter {
+pub struct ProgressPrinter {
     phase: Cell<Option<Phase>>,
     encode_start: Cell<Option<Instant>>,
     last_bucket: Cell<usize>,
@@ -106,7 +21,7 @@ struct ProgressPrinter {
 }
 
 impl ProgressPrinter {
-    fn new() -> Self {
+    pub fn new() -> Self {
         ProgressPrinter {
             phase: Cell::new(None),
             encode_start: Cell::new(None),
@@ -115,7 +30,7 @@ impl ProgressPrinter {
         }
     }
 
-    fn on_progress(&self, p: Progress) {
+    pub fn on_progress(&self, p: Progress) {
         if self.phase.get() != Some(p.phase) {
             self.phase.set(Some(p.phase));
             let name = match p.phase {
@@ -148,7 +63,7 @@ impl ProgressPrinter {
 }
 
 #[allow(clippy::too_many_arguments)]
-fn cmd_run(
+pub fn cmd_run(
     root: PathBuf,
     model: Option<PathBuf>,
     mode: Mode,
@@ -200,22 +115,4 @@ fn cmd_run(
         peak
     );
     Ok(())
-}
-
-fn main() -> ExitCode {
-    let cli = Cli::parse();
-    let result = match cli.command {
-        Command::Synth { input, output } => tampi_core::synth::synth_dir(&input, &output)
-            .map(|n| println!("wrote {n} families (9 files each) to {}", output.display())),
-        Command::Run { root, model, mode, t_embed, t_hash, cross_class, classes, out } => {
-            cmd_run(root, model, mode.into(), t_embed, t_hash, cross_class, classes, out)
-        }
-    };
-    match result {
-        Ok(()) => ExitCode::SUCCESS,
-        Err(e) => {
-            eprintln!("error: {e}");
-            ExitCode::from(1)
-        }
-    }
 }
