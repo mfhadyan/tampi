@@ -375,6 +375,63 @@ pub fn chained_negatives(
     pairs.iter().filter(|&&(a, b, dup)| !dup && group_of[a] != usize::MAX && group_of[a] == group_of[b]).count()
 }
 
+/// M0's placeholder thresholds (SPEC §6.4), kept in the record for reference.
+pub const PLACEHOLDER: Thresholds = Thresholds { embed: 0.92, hash: 4 };
+
+/// One preset (or the placeholder) as stored in `docs/calibration.json`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct PresetRecord {
+    pub embed: f32,
+    pub hash: u32,
+    pub confusion: Confusion,
+    pub precision: f32,
+    pub recall: f32,
+    pub f1: f32,
+    pub chained_negatives: usize,
+}
+
+impl PresetRecord {
+    pub fn new(thresholds: Thresholds, confusion: Confusion, chained_negatives: usize) -> Self {
+        PresetRecord {
+            embed: thresholds.embed,
+            hash: thresholds.hash,
+            confusion,
+            precision: confusion.precision(),
+            recall: confusion.recall(),
+            f1: confusion.f1(),
+            chained_negatives,
+        }
+    }
+
+    pub fn thresholds(&self) -> Thresholds {
+        Thresholds { embed: self.embed, hash: self.hash }
+    }
+}
+
+/// One sweep grid point as stored in the record.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SweepRecord {
+    pub embed: f32,
+    pub hash: u32,
+    pub confusion: Confusion,
+}
+
+/// `docs/calibration.json`: what the presets were chosen from. It holds no image names.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct CalibrationRecord {
+    pub model_id: String,
+    pub tampi_version: String,
+    pub dup_pairs: usize,
+    pub not_dup_pairs: usize,
+    pub strict_is_balanced: bool,
+    pub strict: PresetRecord,
+    pub balanced: PresetRecord,
+    pub loose: PresetRecord,
+    /// M0's 0.92 / 4, for reference.
+    pub placeholder: PresetRecord,
+    pub sweep: Vec<SweepRecord>,
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

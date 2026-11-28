@@ -1,9 +1,10 @@
 //! `tampi-bench`: command-line harness for the Tampi core.
 
+mod calibrate;
 mod paths;
 mod run;
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use clap::{Parser, Subcommand, ValueEnum};
@@ -60,6 +61,23 @@ enum Command {
         #[arg(long)]
         out: Option<PathBuf>,
     },
+    /// Sweep both thresholds over labelled pairs and propose Strict / Balanced / Loose.
+    Calibrate {
+        /// Folder the pair paths are relative to.
+        #[arg(long, default_value_os_t = Path::new("calibration").join("images"))]
+        images: PathBuf,
+        /// Labelled pairs: path_a,path_b,label (dup or not_dup).
+        #[arg(long, default_value_os_t = Path::new("calibration").join("pairs.csv"))]
+        pairs: PathBuf,
+        /// ONNX model [default: $TAMPI_MODEL, then models/dinov3-vits16.onnx]
+        #[arg(long)]
+        model: Option<PathBuf>,
+        #[arg(long, value_enum, default_value = "fast")]
+        mode: ModeArg,
+        /// Write the calibration record (JSON) here.
+        #[arg(long)]
+        record: Option<PathBuf>,
+    },
 }
 
 fn parse_t_embed(s: &str) -> Result<f32, String> {
@@ -74,6 +92,9 @@ fn main() -> ExitCode {
             .map(|n| println!("wrote {n} families (9 files each) to {}", output.display())),
         Command::Run { root, model, mode, t_embed, t_hash, cross_class, classes, out } => {
             run::cmd_run(root, model, mode.into(), t_embed, t_hash, cross_class, classes, out)
+        }
+        Command::Calibrate { images, pairs, model, mode, record } => {
+            calibrate::cmd_calibrate(images, pairs, model, mode.into(), record)
         }
     };
     match result {
