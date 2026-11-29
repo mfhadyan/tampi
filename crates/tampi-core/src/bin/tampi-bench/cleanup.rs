@@ -145,6 +145,9 @@ pub fn cmd_undo(dest: PathBuf) -> Result<()> {
     let skips = outcome.skipped.iter().map(|s| {
         let (reason, detail) = match &s.reason {
             UndoSkipReason::MovedFileMissing => ("the moved file is no longer in the duplicates folder", String::new()),
+            UndoSkipReason::AtOriginal => {
+                ("the file is already at its original path (it never moved, or was moved back)", String::new())
+            }
             UndoSkipReason::OriginalTaken => ("another file now sits at the original path", String::new()),
             UndoSkipReason::RenameFailed(msg) => ("the move back failed", format!(": {msg}")),
         };

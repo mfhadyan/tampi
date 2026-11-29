@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::compare::Thresholds;
 use crate::error::{Error, Result};
-use crate::fsutil::check_destination;
+use crate::fsutil::{check_destination, path_key};
 use crate::keeper::{KeepRule, pick_keeper};
 use crate::report::{REPORT_VERSION, RunReport};
 
@@ -146,13 +146,17 @@ pub fn build_plan(
 /// A plain relative path: `/`-separated segments that are each one normal path component on this
 /// platform (so no `.`, `..`, empty segment or drive prefix), with no leading `/` or backslash.
 /// Anything else could let `join_rel` reach outside the dataset root.
+///
+/// On Windows a segment also may not end in `.` or a space, which Windows drops, nor hold a `:`, which names an
+/// alternate data stream: either would let a hand-edited row name another row's file under a different spelling.
 fn check_plain_relative(path: &str) -> Result<()> {
     let is_normal = |seg: &str| {
         let mut parts = Path::new(seg).components();
         matches!((parts.next(), parts.next()), (Some(Component::Normal(n)), None) if n == seg)
     };
+    let aliases = |seg: &str| cfg!(windows) && (seg.ends_with(['.', ' ']) || seg.contains(':'));
     let bad_char = path.starts_with('/') || path.contains(['\\', '\r', '\n']);
-    if bad_char || path.split('/').any(|s| s.is_empty() || !is_normal(s)) {
+    if bad_char || path.split('/').any(|s| s.is_empty() || !is_normal(s) || aliases(s)) {
         return Err(Error::Cleanup(format!("plan path {path:?} is not a plain path inside the dataset")));
     }
     Ok(())
@@ -182,7 +186,8 @@ impl Plan {
         for row in &self.rows {
             check_plain_relative(&row.rel_path)?;
             check_plain_relative(&row.keeper)?;
-            if !seen.insert(row.rel_path.as_str()) {
+            // Compared as the file system does, so a move row cannot name a keeper in another case on Windows.
+            if !seen.insert(path_key(&row.rel_path)) {
                 return Err(Error::Cleanup(format!("{} appears more than once in the plan", row.rel_path)));
             }
             let entry = keep_rows.entry(row.group_id).or_default();
@@ -419,6 +424,22 @@ mod tests {
         let (_tmp, mut plan) = built();
         plan.dest = PathBuf::from("ds_duplicates");
         assert!(plan.validate().unwrap_err().to_string().contains("absolute"));
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn validate_refuses_windows_aliases_of_another_row() {
+        // Each names cat/a.jpg, the keeper, under another spelling on Windows.
+        for bad in
+            ["cat/A.JPG", "CAT/a.jpg", "cat/a.jpg.", "cat/a.jpg ", "cat./a.jpg", "cat /a.jpg", "cat/a.jpg::$DATA"]
+        {
+            let (_tmp, mut plan) = built();
+            plan.rows[1].rel_path = bad.into();
+            assert!(matches!(plan.validate(), Err(Error::Cleanup(_))), "rel_path {bad:?}");
+        }
+        let (_tmp, mut plan) = built();
+        plan.rows[1].keeper = "cat/a.jpg:x".into();
+        assert!(plan.validate().is_err());
     }
 
     #[cfg(unix)]

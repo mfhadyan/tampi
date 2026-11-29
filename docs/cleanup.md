@@ -75,9 +75,10 @@ Each file in a duplicate group gets one action in the plan:
 
 Each `apply` writes `<duplicates folder>/.tampi/log-YYYYMMDD-HHMMSS.csv` (UTC
 time). Each row has the original path, the new path, the group, the kept file,
-the similarity and the keep rule. `apply` writes a row before it moves the
-file, so the log never misses a file that moved. A row whose move then failed
-has nothing at its new path, and `undo` reports it as missing.
+the similarity and the keep rule. `apply` writes each row to disk before it
+moves the file, so the log never misses a file that moved, even after a power
+cut. That adds about 4 ms per file. A row whose move then failed has its file
+still in the dataset, and `undo` reports it as already at its original path.
 
 `undo` writes a record next to the log. `log-YYYYMMDD-HHMMSS.undone.csv`
 means that log is fully undone. `undo-log-YYYYMMDD-HHMMSS-<time>.csv` means
@@ -88,8 +89,8 @@ original path. Clear those paths and run `undo` again.
 
 - **Don't move or rename the duplicates folder** until you are sure you won't
   need `undo`. The log records full paths. If the folder has moved, `undo`
-  refuses and names the folder the log expects. Put the folder back there,
-  then run `undo` on it.
+  refuses and shows one path the log expects. Put the folder back so that
+  path exists again, then run `undo` on it.
 - **`apply` is safe to run again.** Files that already moved are reported as
   "no longer there" and skipped. A file whose size changed since the scan, or
   whose kept file is gone, is skipped too.
