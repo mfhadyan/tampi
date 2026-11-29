@@ -21,20 +21,27 @@ pub fn state_dir(dest: &Path) -> PathBuf {
 
 /// `p` if nothing exists there (a dangling symlink counts as something), otherwise the first free
 /// `stem_1.ext`, `stem_2.ext`, ... beside it.
-pub fn unique_path(p: &Path) -> PathBuf {
-    let taken = |q: &Path| std::fs::symlink_metadata(q).is_ok();
-    if !taken(p) {
-        return p.to_path_buf();
+///
+/// # Errors
+/// Only "not found" counts as free. Any other error checking a name is returned, because it says nothing about
+/// whether the name is free.
+pub fn unique_path(p: &Path) -> Result<PathBuf> {
+    let taken = |q: &Path| exists(q).map_err(|source| Error::Io { path: q.to_path_buf(), source });
+    if !taken(p)? {
+        return Ok(p.to_path_buf());
     }
     let stem = p.file_stem().unwrap_or_default().to_string_lossy().into_owned();
     let ext = p.extension().map(|e| e.to_string_lossy().into_owned());
-    (1u64..)
-        .map(|n| match &ext {
+    for n in 1u64.. {
+        let q = match &ext {
             Some(ext) => p.with_file_name(format!("{stem}_{n}.{ext}")),
             None => p.with_file_name(format!("{stem}_{n}")),
-        })
-        .find(|q| !taken(q))
-        .expect("an unbounded counter finds a free name")
+        };
+        if !taken(&q)? {
+            return Ok(q);
+        }
+    }
+    unreachable!("an unbounded counter finds a free name")
 }
 
 /// Why a planned move was not done.
@@ -66,7 +73,7 @@ pub struct ApplyOutcome {
     pub log_path: Option<PathBuf>,
 }
 
-/// The log of a run in progress; created when the first file has moved.
+/// The log of a run in progress; created just before the first file moves.
 struct Log {
     file: File,
     path: PathBuf,
@@ -91,14 +98,30 @@ pub fn apply(plan: &Plan) -> Result<ApplyOutcome> {
 /// [`apply`] with the rename passed in, so tests can watch it or make it fail.
 fn apply_with(plan: &Plan, rename: &mut dyn FnMut(&Path, &Path) -> std::io::Result<()>) -> Result<ApplyOutcome> {
     plan.validate()?;
-    let mut moved = 0;
-    let mut skipped = Vec::new();
+    let mut outcome = ApplyOutcome { moved: 0, skipped: Vec::new(), log_path: None };
     let mut log: Option<Log> = None;
+    if let Err(e) = move_rows(plan, rename, &mut outcome, &mut log) {
+        return Err(match &log {
+            Some(log) if outcome.moved > 0 => interrupted(plan, outcome.moved, &log.path, &e),
+            _ => e,
+        });
+    }
+    outcome.log_path = log.map(|l| l.path);
+    Ok(outcome)
+}
+
+/// Logs and moves each `Move` row, counting into `outcome`, then syncs the log to disk.
+fn move_rows(
+    plan: &Plan,
+    rename: &mut dyn FnMut(&Path, &Path) -> std::io::Result<()>,
+    outcome: &mut ApplyOutcome,
+    log: &mut Option<Log>,
+) -> Result<()> {
     for row in plan.rows.iter().filter(|r| r.action == Action::Move) {
         let from = join_rel(&plan.root, &row.rel_path);
         let keeper = join_rel(&plan.root, &row.keeper);
         if let Some(reason) = check_row(row, &from, &keeper) {
-            skipped.push(Skipped { rel_path: row.rel_path.clone(), reason });
+            outcome.skipped.push(Skipped { rel_path: row.rel_path.clone(), reason });
             continue;
         }
         let target = join_rel(&plan.dest, &row.rel_path);
@@ -106,23 +129,32 @@ fn apply_with(plan: &Plan, rename: &mut dyn FnMut(&Path, &Path) -> std::io::Resu
             create_dir(parent)?;
         }
         // Computed right before the rename: a rename silently replaces an existing target.
-        let to = unique_path(&target);
+        let to = unique_path(&target)?;
         // Write-ahead: the row is on disk before the file moves.
-        log_move(plan, row, &from, &to, &keeper, &mut log)?;
+        log_move(plan, row, &from, &to, &keeper, log)?;
         if let Err(e) = rename(&from, &to) {
-            skipped.push(Skipped { rel_path: row.rel_path.clone(), reason: SkipReason::RenameFailed(e.to_string()) });
+            let reason = SkipReason::RenameFailed(e.to_string());
+            outcome.skipped.push(Skipped { rel_path: row.rel_path.clone(), reason });
             continue;
         }
-        moved += 1;
+        outcome.moved += 1;
     }
-    let log_path = match log {
-        Some(Log { file, path }) => {
-            file.sync_all().map_err(|source| Error::Io { path: path.clone(), source })?;
-            Some(path)
-        }
-        None => None,
-    };
-    Ok(ApplyOutcome { moved, skipped, log_path })
+    if let Some(log) = log {
+        log.file.sync_all().map_err(|source| Error::Io { path: log.path.clone(), source })?;
+    }
+    Ok(())
+}
+
+/// The error for a run that stopped after moving files: what went wrong, how many files moved, and how to put
+/// them back.
+fn interrupted(plan: &Plan, moved: usize, log: &Path, e: &Error) -> Error {
+    // Rebuilt from its components, so a trailing separator cannot escape the closing quote in a shell.
+    let dest: PathBuf = plan.dest.components().collect();
+    Error::Cleanup(format!(
+        "{e}; {moved} files were moved before this error; log: {}; undo with: tampi-bench undo \"{}\"",
+        log.display(),
+        dest.display()
+    ))
 }
 
 /// The reason `row` cannot move now, if any.
@@ -148,7 +180,7 @@ fn log_move(plan: &Plan, row: &PlanRow, from: &Path, to: &Path, keeper: &Path, l
     if log.is_none() {
         let dir = state_dir(&plan.dest);
         create_dir(&dir)?;
-        let path = unique_path(&dir.join(format!("log-{}.csv", timestamp_now())));
+        let path = unique_path(&dir.join(format!("log-{}.csv", timestamp_now())))?;
         let mut file = File::create_new(&path).map_err(|source| Error::Io { path: path.clone(), source })?;
         write_line(&mut file, &path, &write_record(&LOG_HEADER))?;
         *log = Some(Log { file, path });
@@ -237,7 +269,7 @@ struct LoggedMove {
 /// The whole log is read and checked before anything moves. A file is skipped, not moved, when it is no longer
 /// where the log says or when something has taken its original place; nothing is ever replaced.
 ///
-/// If every row ends as restored or already missing, the record is `<log name>.undone.csv` beside the log, which
+/// If every row ends as restored or already missing, the record is `<log stem>.undone.csv` beside the log, which
 /// marks the log as done. If a row is blocked (`original_taken`, `rename_failed`), the log stays open and the record
 /// is `undo-<log stem>-<time>.csv` instead, so the next undo retries the same log once the conflict is cleared.
 ///
@@ -251,7 +283,7 @@ pub fn undo(dest: &Path) -> Result<UndoOutcome> {
     check_moves_inside(dest, &log_path, &moves)?;
     let dir = state_dir(dest);
     let stem = log_path.file_stem().unwrap_or_default().to_string_lossy().into_owned();
-    let mut record_path = unique_path(&dir.join(format!("undo-{stem}-{}.csv", timestamp_now())));
+    let mut record_path = unique_path(&dir.join(format!("undo-{stem}-{}.csv", timestamp_now())))?;
     let mut record =
         File::create_new(&record_path).map_err(|source| Error::Io { path: record_path.clone(), source })?;
     write_line(&mut record, &record_path, &write_record(&UNDONE_HEADER))?;
@@ -613,18 +645,47 @@ mod tests {
         Fixture { tmp, plan }
     }
 
-    /// The rows of the only log in `dest/.tampi`, without the header; empty when there is no log yet.
-    fn logged_rows(dest: &Path) -> Vec<Vec<String>> {
+    /// The logs in `dest/.tampi`; empty when there is none yet.
+    fn logs(dest: &Path) -> Vec<PathBuf> {
         let Ok(entries) = std::fs::read_dir(state_dir(dest)) else { return Vec::new() };
-        let logs: Vec<PathBuf> = entries
+        entries
             .map(|e| e.unwrap().path())
             .filter(|p| p.file_name().unwrap().to_string_lossy().starts_with("log-"))
-            .collect();
-        match logs.as_slice() {
+            .collect()
+    }
+
+    /// The rows of the only log in `dest/.tampi`, without the header; empty when there is no log yet.
+    fn logged_rows(dest: &Path) -> Vec<Vec<String>> {
+        match logs(dest).as_slice() {
             [] => Vec::new(),
             [log] => log_lines(log).iter().skip(1).map(|l| parse_record(l).unwrap()).collect(),
             more => panic!("expected one log, found {more:?}"),
         }
+    }
+
+    #[test]
+    fn apply_error_after_a_move_names_the_count_and_the_log() {
+        let f = fixture_groups(&[&["a/x.jpg", "a/y.jpg"], &["b/p.jpg", "b/q.jpg"]]);
+        std::fs::create_dir_all(f.dest()).unwrap();
+        std::fs::write(f.dest().join("b"), b"a file where a class folder should be").unwrap();
+        let Err(Error::Cleanup(msg)) = apply(&f.plan) else { panic!("expected a cleanup error") };
+        let [log] = logs(&f.dest()).try_into().unwrap();
+        assert!(msg.contains("1 files were moved before this error"), "{msg}");
+        assert!(msg.contains(&format!("log: {}", log.display())), "{msg}");
+        assert!(msg.contains(&format!("undo with: tampi-bench undo \"{}\"", f.dest().display())), "{msg}");
+        assert!(f.dest().join("a").join("y.jpg").is_file());
+        assert!(f.root().join("b").join("q.jpg").is_file());
+    }
+
+    #[test]
+    fn undo_restores_commas_and_unicode_in_names() {
+        let f = fixture_named("daun, 1 (salinan) é.jpg");
+        let before = snapshot(&f.root());
+        assert_eq!(apply(&f.plan).unwrap().moved, 1);
+        assert_ne!(snapshot(&f.root()), before);
+        let out = undo(&f.dest()).unwrap();
+        assert_eq!((out.restored, out.finished), (1, true));
+        assert_eq!(snapshot(&f.root()), before);
     }
 
     #[test]
@@ -737,14 +798,14 @@ mod tests {
     fn unique_path_counts_up_before_the_extension() {
         let tmp = tempfile::tempdir().unwrap();
         let p = tmp.path().join("f.tar.gz");
-        assert_eq!(unique_path(&p), p);
+        assert_eq!(unique_path(&p).unwrap(), p);
         std::fs::write(&p, b"1").unwrap();
-        assert_eq!(unique_path(&p), tmp.path().join("f.tar_1.gz"));
+        assert_eq!(unique_path(&p).unwrap(), tmp.path().join("f.tar_1.gz"));
         std::fs::write(tmp.path().join("f.tar_1.gz"), b"2").unwrap();
-        assert_eq!(unique_path(&p), tmp.path().join("f.tar_2.gz"));
+        assert_eq!(unique_path(&p).unwrap(), tmp.path().join("f.tar_2.gz"));
         let bare = tmp.path().join("noext");
         std::fs::write(&bare, b"3").unwrap();
-        assert_eq!(unique_path(&bare), tmp.path().join("noext_1"));
+        assert_eq!(unique_path(&bare).unwrap(), tmp.path().join("noext_1"));
     }
 
     fn snapshot(dir: &Path) -> std::collections::BTreeMap<String, Vec<u8>> {
@@ -927,15 +988,13 @@ mod tests {
     fn undo_refuses_a_malformed_log_before_moving() {
         let f = fixture();
         let log = apply(&f.plan).unwrap().log_path.unwrap();
-        let mut text = std::fs::read_to_string(&log).unwrap();
-        text.push_str(
-            "C:/x,C:/y
-",
-        );
-        std::fs::write(&log, text).unwrap();
+        let text = std::fs::read_to_string(&log).unwrap();
+        // The bad row comes before the valid one, so nothing may be restored before the whole log is checked.
+        let (header, rows) = text.split_once('\n').unwrap();
+        std::fs::write(&log, format!("{header}\nC:/x,C:/y\n{rows}")).unwrap();
         let Err(Error::Cleanup(msg)) = undo(&f.dest()) else { panic!("expected a refusal") };
         assert!(msg.contains(&log.file_name().unwrap().to_string_lossy().into_owned()), "{msg}");
-        assert!(msg.contains("line 3"), "{msg}");
+        assert!(msg.contains("line 2"), "{msg}");
         assert_eq!(std::fs::read(f.dest().join("a").join("y.jpg")).unwrap(), Y);
         assert!(!f.root().join("a").join("y.jpg").exists());
     }

@@ -19,11 +19,14 @@ pub fn resolve(p: &Path) -> Option<PathBuf> {
     Some(resolved)
 }
 
-/// Whether `path` is `root` or lies under it.
+/// Whether `path` is `root` or lies under it. Neither has to exist yet: both go through [`resolve`].
+///
+/// Callers use this to refuse a path, so it fails closed: when either path cannot be resolved, the answer is
+/// `true` (inside), and the caller refuses.
 pub fn is_inside(path: &Path, root: &Path) -> bool {
-    match (resolve(path), std::fs::canonicalize(root)) {
-        (Some(p), Ok(r)) => p.starts_with(r),
-        _ => false,
+    match (resolve(path), resolve(root)) {
+        (Some(p), Some(r)) => p.starts_with(r),
+        _ => true,
     }
 }
 
@@ -88,17 +91,22 @@ pub fn default_dest(root: &Path) -> Result<PathBuf> {
 }
 
 /// Checks that `dest` is a safe place to move duplicates out of `root`: not
-/// inside it, not containing it, and on the same drive.
+/// inside it, not containing it, and on the same drive. A path that cannot be
+/// resolved is refused.
 pub fn check_destination(root: &Path, dest: &Path) -> Result<()> {
     if !root.is_dir() {
         return Err(Error::Cleanup(format!("dataset root {} is not a directory", root.display())));
     }
-    if is_inside(dest, root) {
+    let resolved = |p: &Path| {
+        resolve(p).ok_or_else(|| {
+            Error::Cleanup(format!("cannot resolve {}; check that it and its parent folders can be read", p.display()))
+        })
+    };
+    let (r, d) = (resolved(root)?, resolved(dest)?);
+    if d.starts_with(&r) {
         return Err(Error::Cleanup(format!("{} is inside the dataset; choose a folder outside it", dest.display())));
     }
-    if let (Some(r), Some(d)) = (resolve(root), resolve(dest))
-        && r.starts_with(&d)
-    {
+    if r.starts_with(&d) {
         return Err(Error::Cleanup(format!("{} contains the dataset; choose a folder that does not", dest.display())));
     }
     if !same_volume(root, dest)? {
@@ -170,6 +178,15 @@ mod tests {
         let tmp = tempfile::tempdir().unwrap();
         let err = check_destination(&tmp.path().join("nope"), &tmp.path().join("d")).unwrap_err();
         assert!(err.to_string().contains("dataset root"), "{err}");
+    }
+
+    #[test]
+    fn is_inside_works_on_folders_that_do_not_exist_yet() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path().join("not").join("yet");
+        assert!(is_inside(&root.join("x.json"), &root));
+        assert!(is_inside(&root, &root));
+        assert!(!is_inside(&tmp.path().join("x.json"), &root));
     }
 
     #[test]
