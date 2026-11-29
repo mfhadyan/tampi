@@ -62,7 +62,7 @@ pub struct Skipped {
 pub struct ApplyOutcome {
     pub moved: usize,
     pub skipped: Vec<Skipped>,
-    /// The log written for this run, or `None` when nothing moved.
+    /// The log written for this run, or `None` when no row was logged (then nothing moved).
     pub log_path: Option<PathBuf>,
 }
 
@@ -77,10 +77,19 @@ struct Log {
 /// The plan is validated first. A row is skipped, not moved, when its file is missing or has a different size
 /// than at scan time, or when its keeper is missing. Files are only renamed, never copied or overwritten.
 ///
+/// Each row is written to the log and flushed before its file is renamed, so a crash can never leave a moved
+/// file out of the log. A row whose rename fails, or never happens because of a crash, stays in the log; [`undo`]
+/// finds nothing at its `new_path` and reports it as `moved_file_missing`.
+///
 /// # Errors
-/// Returns an error for an invalid plan, or when a folder, the log or a log row cannot be written. A file whose
-/// log row fails is renamed back first, so the log never misses a file that moved.
+/// Returns an error for an invalid plan, or when a folder, the log or a log row cannot be written. The file of a
+/// row that cannot be logged has not moved.
 pub fn apply(plan: &Plan) -> Result<ApplyOutcome> {
+    apply_with(plan, &mut |from, to| std::fs::rename(from, to))
+}
+
+/// [`apply`] with the rename passed in, so tests can watch it or make it fail.
+fn apply_with(plan: &Plan, rename: &mut dyn FnMut(&Path, &Path) -> std::io::Result<()>) -> Result<ApplyOutcome> {
     plan.validate()?;
     let mut moved = 0;
     let mut skipped = Vec::new();
@@ -92,17 +101,17 @@ pub fn apply(plan: &Plan) -> Result<ApplyOutcome> {
             skipped.push(Skipped { rel_path: row.rel_path.clone(), reason });
             continue;
         }
-        // Computed right before the rename: a rename silently replaces an existing target.
-        let to = unique_path(&join_rel(&plan.dest, &row.rel_path));
-        if let Some(parent) = to.parent() {
+        let target = join_rel(&plan.dest, &row.rel_path);
+        if let Some(parent) = target.parent() {
             create_dir(parent)?;
         }
-        if let Err(e) = std::fs::rename(&from, &to) {
+        // Computed right before the rename: a rename silently replaces an existing target.
+        let to = unique_path(&target);
+        // Write-ahead: the row is on disk before the file moves.
+        log_move(plan, row, &from, &to, &keeper, &mut log)?;
+        if let Err(e) = rename(&from, &to) {
             skipped.push(Skipped { rel_path: row.rel_path.clone(), reason: SkipReason::RenameFailed(e.to_string()) });
             continue;
-        }
-        if let Err(e) = log_move(plan, row, &from, &to, &keeper, &mut log) {
-            return Err(undo_move(&from, &to, &e));
         }
         moved += 1;
     }
@@ -114,25 +123,6 @@ pub fn apply(plan: &Plan) -> Result<ApplyOutcome> {
         None => None,
     };
     Ok(ApplyOutcome { moved, skipped, log_path })
-}
-
-/// Puts a file back after its log row failed, and returns the error to report. `from` is only reused if nothing
-/// has appeared there since the move, so the rename cannot replace anything.
-fn undo_move(from: &Path, to: &Path, log_error: &Error) -> Error {
-    let free = matches!(std::fs::symlink_metadata(from), Err(e) if e.kind() == std::io::ErrorKind::NotFound);
-    let back = if free {
-        std::fs::rename(to, from).map_err(|e| e.to_string())
-    } else {
-        Err(format!("{} is taken again", from.display()))
-    };
-    match back {
-        Ok(()) => Error::Cleanup(format!("could not log the move of {}; it was put back: {log_error}", from.display())),
-        Err(why) => Error::Cleanup(format!(
-            "moved {} to {} but could not log it, and could not move it back ({why}): {log_error}",
-            from.display(),
-            to.display()
-        )),
-    }
 }
 
 /// The reason `row` cannot move now, if any.
@@ -153,7 +143,7 @@ fn create_dir(dir: &Path) -> Result<()> {
     std::fs::create_dir_all(dir).map_err(|source| Error::Io { path: dir.to_path_buf(), source })
 }
 
-/// Appends the row for one finished move, creating the log (with its header) on the first call.
+/// Appends the row for one move that is about to happen, creating the log (with its header) on the first call.
 fn log_move(plan: &Plan, row: &PlanRow, from: &Path, to: &Path, keeper: &Path, log: &mut Option<Log>) -> Result<()> {
     if log.is_none() {
         let dir = state_dir(&plan.dest);
@@ -280,7 +270,7 @@ pub fn undo(dest: &Path) -> Result<UndoOutcome> {
         let line = write_record(&[&mv.original.to_string_lossy(), &mv.new.to_string_lossy(), status]);
         if let Err(e) = write_line(&mut record, &record_path, &line) {
             if status == "restored" {
-                return Err(undo_move(&mv.new, &mv.original, &e));
+                return Err(revert_restore(mv, &e));
             }
             return Err(e);
         }
@@ -297,6 +287,29 @@ pub fn undo(dest: &Path) -> Result<UndoOutcome> {
         record_path = done;
     }
     Ok(UndoOutcome { restored, skipped, log_path, record_path, finished })
+}
+
+/// Moves a restored file back into the duplicates folder after its record row failed, so the record never misses
+/// a restore, and returns the error to report. `mv.new` is only reused if nothing has appeared there since, so the
+/// rename cannot replace anything.
+fn revert_restore(mv: &LoggedMove, record_error: &Error) -> Error {
+    let back = match exists(&mv.new) {
+        Ok(false) => std::fs::rename(&mv.original, &mv.new).map_err(|e| e.to_string()),
+        Ok(true) => Err(format!("{} is taken again", mv.new.display())),
+        Err(e) => Err(e.to_string()),
+    };
+    match back {
+        Ok(()) => Error::Cleanup(format!(
+            "could not record the restore of {}, so it was moved back to {}: {record_error}",
+            mv.original.display(),
+            mv.new.display()
+        )),
+        Err(why) => Error::Cleanup(format!(
+            "restored {} from {} but could not record it, and could not move it back ({why}): {record_error}",
+            mv.original.display(),
+            mv.new.display()
+        )),
+    }
 }
 
 /// The newest log in `dest/.tampi` that has no record yet. Names sort in time order, and `log-X.csv` sorts
@@ -394,7 +407,7 @@ mod tests {
     use std::path::{Path, PathBuf};
 
     use super::*;
-    use crate::csv::parse_record;
+    use crate::csv::{parse_record, write_record};
     use crate::fsutil::join_rel;
     use crate::keeper::KeepRule;
     use crate::plan::{Action, Plan, build_plan};
@@ -536,14 +549,144 @@ mod tests {
         assert!(!f.dest().exists());
     }
 
+    /// `ds` with one group per entry: the first file keeps (it has the most pixels) and the others move (cosine
+    /// 0.99 with it). Each file holds its own relative path as bytes.
+    fn fixture_groups(groups: &[&[&str]]) -> Fixture {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path().join("ds");
+        let (mut images, mut report_groups) = (Vec::new(), Vec::new());
+        for (id, files) in groups.iter().enumerate() {
+            let class = files[0].split('/').next().unwrap();
+            let mut members = Vec::new();
+            for (k, rel) in files.iter().enumerate() {
+                let path = join_rel(&root, rel);
+                std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+                std::fs::write(&path, rel.as_bytes()).unwrap();
+                let side = if k == 0 { 4000 } else { 1000 };
+                members.push(images.len());
+                images.push(record(images.len(), class, rel, side, side, 5.0, 1, rel.len() as u64));
+            }
+            let pairs = members
+                .iter()
+                .enumerate()
+                .flat_map(|(i, &a)| {
+                    members[i + 1..].iter().map(move |&b| PairScore { a, b, cosine: 0.99, hamming: 10 })
+                })
+                .collect();
+            report_groups.push(Group { id, cross_class: false, classes: vec![class.into()], members, pairs });
+        }
+        let report = test_report(&root, images, report_groups);
+        let dest = tmp.path().join("ds_duplicates");
+        let plan = build_plan(&report, "report.json", b"{}", &root, &dest, KeepRule::Resolution).unwrap();
+        Fixture { tmp, plan }
+    }
+
+    /// The rows of the only log in `dest/.tampi`, without the header; empty when there is no log yet.
+    fn logged_rows(dest: &Path) -> Vec<Vec<String>> {
+        let Ok(entries) = std::fs::read_dir(state_dir(dest)) else { return Vec::new() };
+        let logs: Vec<PathBuf> = entries
+            .map(|e| e.unwrap().path())
+            .filter(|p| p.file_name().unwrap().to_string_lossy().starts_with("log-"))
+            .collect();
+        match logs.as_slice() {
+            [] => Vec::new(),
+            [log] => log_lines(log).iter().skip(1).map(|l| parse_record(l).unwrap()).collect(),
+            more => panic!("expected one log, found {more:?}"),
+        }
+    }
+
     #[test]
-    fn apply_puts_a_file_back_when_the_log_cannot_be_written() {
+    fn apply_moves_nothing_when_the_log_cannot_be_written() {
         let f = fixture();
         std::fs::create_dir_all(f.dest()).unwrap();
         std::fs::write(state_dir(&f.dest()), b"a file where the log folder should be").unwrap();
-        assert!(apply(&f.plan).is_err());
+        let mut renames = 0;
+        let result = apply_with(&f.plan, &mut |from, to| {
+            renames += 1;
+            std::fs::rename(from, to)
+        });
+        assert!(result.is_err());
+        assert_eq!(renames, 0, "nothing may move before its log row is written");
         assert_eq!(std::fs::read(f.root().join("a").join("y.jpg")).unwrap(), Y);
-        assert!(!f.dest().join("a").join("y.jpg").exists());
+        assert_eq!(snapshot(&f.dest()).into_keys().collect::<Vec<_>>(), [".tampi"], "only the blocker is in dest");
+    }
+
+    #[test]
+    fn apply_logs_each_move_before_renaming() {
+        let f = fixture_groups(&[&["a/x.jpg", "a/y.jpg", "a/w.jpg"], &["b/p.jpg", "b/q.jpg"]]);
+        let dest = f.dest();
+        let mut renames = 0;
+        let out = apply_with(&f.plan, &mut |from, to| {
+            renames += 1;
+            let rows = logged_rows(&dest);
+            assert_eq!(rows.len(), renames, "the row is on disk before the rename");
+            let last = rows.last().unwrap();
+            assert_eq!((Path::new(&last[0]), Path::new(&last[1])), (from, to));
+            std::fs::rename(from, to)
+        })
+        .unwrap();
+        assert_eq!(out.moved, 3);
+        let rows = logged_rows(&dest);
+        assert_eq!(rows.len(), out.moved);
+        for row in &rows {
+            assert!(Path::new(&row[1]).is_file(), "{row:?}");
+            assert!(!Path::new(&row[0]).exists(), "{row:?}");
+        }
+    }
+
+    #[test]
+    fn undo_copes_when_a_later_move_reuses_the_target_of_a_failed_one() {
+        let f = fixture_groups(&[&["a/x.jpg", "a/y.jpg", "a/y_1.jpg"]]);
+        std::fs::create_dir_all(f.dest().join("a")).unwrap();
+        std::fs::write(f.dest().join("a").join("y.jpg"), b"old").unwrap();
+        let before = snapshot(&f.root());
+        let mut calls = 0;
+        let out = apply_with(&f.plan, &mut |from, to| {
+            calls += 1;
+            if calls == 1 { Err(std::io::Error::other("refused for the test")) } else { std::fs::rename(from, to) }
+        })
+        .unwrap();
+        assert_eq!(out.moved, 1);
+        assert!(
+            matches!(&out.skipped[..], [Skipped { rel_path, reason: SkipReason::RenameFailed(_) }] if rel_path == "a/y.jpg"),
+            "{:?}",
+            out.skipped
+        );
+        // Both rows name a/y_1.jpg: y would have gone there, and then y_1 itself did.
+        let target = f.dest().join("a").join("y_1.jpg");
+        let rows = logged_rows(&f.dest());
+        assert_eq!(rows.len(), 2);
+        assert!(rows.iter().all(|r| Path::new(&r[1]) == target), "{rows:?}");
+
+        let undone = undo(&f.dest()).unwrap();
+        assert_eq!((undone.restored, undone.finished), (1, true));
+        let missing =
+            UndoSkipped { original_path: f.root().join("a").join("y.jpg"), reason: UndoSkipReason::MovedFileMissing };
+        assert_eq!(undone.skipped, vec![missing]);
+        assert_eq!(snapshot(&f.root()), before);
+        assert_eq!(std::fs::read(f.dest().join("a").join("y.jpg")).unwrap(), b"old");
+    }
+
+    #[test]
+    fn undo_tolerates_a_logged_row_whose_rename_never_happened() {
+        let f = fixture();
+        let before = snapshot(&f.root());
+        let log = apply(&f.plan).unwrap().log_path.unwrap();
+        // z never moved: a crash came between its log row and its rename.
+        let (z, z_moved) = (f.root().join("a").join("z.jpg"), f.dest().join("a").join("z.jpg"));
+        let keeper = f.root().join("a").join("x.jpg");
+        let mut text = std::fs::read_to_string(&log).unwrap();
+        let fields = [&*z.to_string_lossy(), &*z_moved.to_string_lossy(), "move", "0", &*keeper.to_string_lossy()];
+        text.push_str(&write_record(&[&fields[..], &["0.9500", "resolution"]].concat()));
+        text.push('\n');
+        std::fs::write(&log, text).unwrap();
+
+        let out = undo(&f.dest()).unwrap();
+        assert_eq!(out.restored, 1);
+        assert_eq!(out.skipped, vec![UndoSkipped { original_path: z, reason: UndoSkipReason::MovedFileMissing }]);
+        assert!(out.finished);
+        assert_eq!(out.record_path, log.with_extension("undone.csv"));
+        assert_eq!(snapshot(&f.root()), before);
     }
 
     #[test]
