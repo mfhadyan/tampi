@@ -102,9 +102,7 @@ pub fn apply(plan: &Plan) -> Result<ApplyOutcome> {
             continue;
         }
         if let Err(e) = log_move(plan, row, &from, &to, &keeper, &mut log) {
-            // `from` is free again, so this cannot replace anything.
-            let _ = std::fs::rename(&to, &from);
-            return Err(e);
+            return Err(undo_move(&from, &to, &e));
         }
         moved += 1;
     }
@@ -116,6 +114,25 @@ pub fn apply(plan: &Plan) -> Result<ApplyOutcome> {
         None => None,
     };
     Ok(ApplyOutcome { moved, skipped, log_path })
+}
+
+/// Puts a file back after its log row failed, and returns the error to report. `from` is only reused if nothing
+/// has appeared there since the move, so the rename cannot replace anything.
+fn undo_move(from: &Path, to: &Path, log_error: &Error) -> Error {
+    let free = matches!(std::fs::symlink_metadata(from), Err(e) if e.kind() == std::io::ErrorKind::NotFound);
+    let back = if free {
+        std::fs::rename(to, from).map_err(|e| e.to_string())
+    } else {
+        Err(format!("{} is taken again", from.display()))
+    };
+    match back {
+        Ok(()) => Error::Cleanup(format!("could not log the move of {}; it was put back: {log_error}", from.display())),
+        Err(why) => Error::Cleanup(format!(
+            "moved {} to {} but could not log it, and could not move it back ({why}): {log_error}",
+            from.display(),
+            to.display()
+        )),
+    }
 }
 
 /// The reason `row` cannot move now, if any.
@@ -315,11 +332,20 @@ mod tests {
     #[test]
     fn apply_refuses_an_invalid_plan_before_moving() {
         let mut f = fixture();
-        f.plan.rows[1].action = Action::Keep;
-        f.plan.rows[2].action = Action::Keep;
+        f.plan.rows[2].action = Action::Keep; // y stays a Move row, so only the up-front check stops it
         assert!(apply(&f.plan).is_err());
         assert!(f.root().join("a").join("y.jpg").exists());
         assert!(!f.dest().exists());
+    }
+
+    #[test]
+    fn apply_puts_a_file_back_when_the_log_cannot_be_written() {
+        let f = fixture();
+        std::fs::create_dir_all(f.dest()).unwrap();
+        std::fs::write(state_dir(&f.dest()), b"a file where the log folder should be").unwrap();
+        assert!(apply(&f.plan).is_err());
+        assert_eq!(std::fs::read(f.root().join("a").join("y.jpg")).unwrap(), Y);
+        assert!(!f.dest().join("a").join("y.jpg").exists());
     }
 
     #[test]

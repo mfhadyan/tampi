@@ -172,6 +172,11 @@ impl Plan {
                 return Err(Error::Cleanup(format!("{} contains a line break; rename the folder", dir.display())));
             }
         }
+        for dir in [&self.root, &self.dest] {
+            if !dir.is_absolute() {
+                return Err(Error::Cleanup(format!("{} is not an absolute path", dir.display())));
+            }
+        }
         let mut seen = HashSet::new();
         let mut keep_rows: HashMap<usize, Vec<&PlanRow>> = HashMap::new();
         for row in &self.rows {
@@ -404,6 +409,16 @@ mod tests {
         let (_tmp, mut plan) = built();
         plan.dest = PathBuf::from("ds_duplicates\r");
         assert!(plan.validate().unwrap_err().to_string().contains("line break"));
+    }
+
+    #[test]
+    fn validate_refuses_relative_root_or_dest() {
+        let (_tmp, mut plan) = built();
+        plan.root = PathBuf::from("ds");
+        assert!(plan.validate().unwrap_err().to_string().contains("absolute"));
+        let (_tmp, mut plan) = built();
+        plan.dest = PathBuf::from("ds_duplicates");
+        assert!(plan.validate().unwrap_err().to_string().contains("absolute"));
     }
 
     #[cfg(unix)]
