@@ -1,7 +1,7 @@
 //! A cleanup plan: which file each duplicate group keeps and which it moves.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
@@ -143,15 +143,15 @@ pub fn build_plan(
     })
 }
 
-/// A plain relative path: `/`-separated segments, none empty, `.` or `..`, with no backslash and no
-/// drive prefix. Anything else could let `join_rel` reach outside the dataset root.
+/// A plain relative path: `/`-separated segments that are each one normal path component on this
+/// platform (so no `.`, `..`, empty segment or drive prefix), with no leading `/` or backslash.
+/// Anything else could let `join_rel` reach outside the dataset root.
 fn check_plain_relative(path: &str) -> Result<()> {
-    let bad = path.is_empty()
-        || path.starts_with('/')
-        || path.contains('\\')
-        || path.contains(':')
-        || path.split('/').any(|s| s.is_empty() || s == "." || s == "..");
-    if bad {
+    let is_normal = |seg: &str| {
+        let mut parts = Path::new(seg).components();
+        matches!((parts.next(), parts.next()), (Some(Component::Normal(n)), None) if n == seg)
+    };
+    if path.starts_with('/') || path.contains('\\') || path.split('/').any(|s| s.is_empty() || !is_normal(s)) {
         return Err(Error::Cleanup(format!("plan path {path:?} is not a plain path inside the dataset")));
     }
     Ok(())
@@ -365,7 +365,7 @@ mod tests {
 
     #[test]
     fn validate_refuses_paths_that_leave_the_root() {
-        for bad in ["../x.jpg", "a/../../x.jpg", "", "/x.jpg", "a\\b.jpg", "C:x.jpg", "a//b.jpg", "./x.jpg"] {
+        for bad in ["../x.jpg", "a/../../x.jpg", "", "/x.jpg", "a\\b.jpg", "a//b.jpg", "./x.jpg"] {
             let (_tmp, mut plan) = built();
             plan.rows[1].rel_path = bad.into();
             assert!(matches!(plan.validate(), Err(Error::Cleanup(_))), "rel_path {bad:?}");
@@ -373,9 +373,23 @@ mod tests {
             plan.rows[1].keeper = bad.into();
             assert!(plan.validate().is_err(), "keeper {bad:?}");
         }
+        #[cfg(windows)]
+        {
+            let (_tmp, mut plan) = built();
+            plan.rows[1].rel_path = "C:x.jpg".into();
+            assert!(plan.validate().is_err());
+        }
         let (_tmp, mut plan) = built();
         plan.rows[1].rel_path = "../x.jpg".into();
         assert!(plan.validate().unwrap_err().to_string().contains("../x.jpg"));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn validate_accepts_a_colon_in_a_name_on_unix() {
+        let (_tmp, mut plan) = built();
+        plan.rows[1].rel_path = "a/x:y.jpg".into();
+        plan.validate().unwrap();
     }
 
     #[test]
