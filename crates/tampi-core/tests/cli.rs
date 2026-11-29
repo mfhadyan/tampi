@@ -103,3 +103,31 @@ fn run_uses_the_requested_sensitivity() {
     assert_eq!(thresholds(&["--sensitivity", "strict"]), STRICT);
     assert_eq!(thresholds(&["--sensitivity", "loose", "--t-hash", "0"]), Thresholds { embed: LOOSE.embed, hash: 0 });
 }
+
+#[test]
+fn run_plan_apply_undo_end_to_end() {
+    let Some(model) = common::model_path() else { return };
+    let d = tempfile::tempdir().unwrap();
+    let ds = d.path().join("ds");
+    common::write_scene_png(&ds.join("a/x.png"), false);
+    std::fs::copy(ds.join("a/x.png"), ds.join("a/x_copy.png")).unwrap();
+    common::write_scene_png(&ds.join("a/y.png"), true);
+    let report = d.path().join("report.json");
+    let plan = d.path().join("plan.json");
+    let bench = |args: &[&std::ffi::OsStr]| {
+        let o = std::process::Command::new(env!("CARGO_BIN_EXE_tampi-bench")).args(args).output().unwrap();
+        assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
+    };
+    let run_args =
+        ["run".as_ref(), ds.as_os_str(), "--model".as_ref(), model.as_os_str(), "--out".as_ref(), report.as_os_str()];
+    bench(&run_args);
+    bench(&["plan".as_ref(), report.as_os_str(), "--out".as_ref(), plan.as_os_str()]);
+    bench(&["apply".as_ref(), plan.as_os_str()]);
+    let dest = d.path().join("ds_duplicates");
+    // The two copies tie on resolution and sharpness, so the lower rel_path stays.
+    assert!(dest.join("a/x_copy.png").is_file());
+    assert!(ds.join("a/x.png").is_file());
+    assert!(!ds.join("a/x_copy.png").exists());
+    bench(&["undo".as_ref(), dest.as_os_str()]);
+    assert!(ds.join("a/x_copy.png").is_file());
+}

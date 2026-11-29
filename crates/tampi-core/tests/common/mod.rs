@@ -4,6 +4,10 @@
 use std::path::{Path, PathBuf};
 
 use image::{Rgb, RgbImage};
+use tampi_core::pipeline::Mode;
+use tampi_core::presets::BALANCED;
+use tampi_core::report::{Group, ImageRecord, REPORT_VERSION, RunReport, RunSettings, Timings};
+use tampi_core::scan::ClassInfo;
 
 /// The repository root (`CARGO_MANIFEST_DIR/../..`).
 pub fn workspace() -> PathBuf {
@@ -40,4 +44,27 @@ pub fn write_scene_png(path: &Path, mirrored: bool) {
     });
     std::fs::create_dir_all(path.parent().unwrap()).unwrap();
     img.save_with_format(path, image::ImageFormat::Png).unwrap();
+}
+
+/// Writes a `RunReport` for `root` with the Balanced thresholds and the given images and groups.
+pub fn write_report(path: &Path, root: &Path, images: Vec<ImageRecord>, groups: Vec<Group>) {
+    let mut classes: Vec<String> = images.iter().map(|i| i.class.clone()).collect();
+    classes.sort();
+    classes.dedup();
+    let report = RunReport {
+        report_version: REPORT_VERSION,
+        tampi_version: "test".into(),
+        model_id: "test".into(),
+        root: root.to_string_lossy().into_owned(),
+        settings: RunSettings { thresholds: BALANCED, cross_class: false, mode: Mode::Fast, classes: classes.clone() },
+        classes: classes
+            .iter()
+            .map(|c| ClassInfo { name: c.clone(), image_count: images.iter().filter(|i| &i.class == c).count() })
+            .collect(),
+        images,
+        groups,
+        skipped: Vec::new(),
+        timings_ms: Timings::default(),
+    };
+    std::fs::write(path, serde_json::to_string_pretty(&report).unwrap()).unwrap();
 }
