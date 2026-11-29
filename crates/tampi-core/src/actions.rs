@@ -376,10 +376,10 @@ fn restore(mv: &LoggedMove) -> Option<UndoSkipReason> {
         Ok(false) => return Some(UndoSkipReason::MovedFileMissing),
         Err(e) => return blocked(e),
     }
-    if let Some(parent) = mv.original.parent() {
-        if let Err(e) = std::fs::create_dir_all(parent) {
-            return blocked(e);
-        }
+    if let Some(parent) = mv.original.parent()
+        && let Err(e) = std::fs::create_dir_all(parent)
+    {
+        return blocked(e);
     }
     match exists(&mv.original) {
         Ok(false) => {}
