@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use crate::csv::{parse_record, write_record};
-use crate::fsutil::join_rel;
+use crate::fsutil::{join_rel, resolve};
 use crate::plan::{Action, Plan, PlanRow};
 use crate::{Error, Result};
 
@@ -242,11 +242,13 @@ struct LoggedMove {
 /// is `undo-<log stem>-<time>.csv` instead, so the next undo retries the same log once the conflict is cleared.
 ///
 /// # Errors
-/// Returns an error when there is nothing to undo, when the log is malformed, or when the record or a folder
-/// cannot be written.
+/// Returns an error when there is nothing to undo, when the log is malformed, when a logged move went into another
+/// folder than `dest` (the duplicates folder was moved or renamed since), or when the record or a folder cannot be
+/// written.
 pub fn undo(dest: &Path) -> Result<UndoOutcome> {
     let log_path = find_log(dest)?;
     let moves = read_log(&log_path)?;
+    check_moves_inside(dest, &log_path, &moves)?;
     let dir = state_dir(dest);
     let stem = log_path.file_stem().unwrap_or_default().to_string_lossy().into_owned();
     let mut record_path = unique_path(&dir.join(format!("undo-{stem}-{}.csv", timestamp_now())));
@@ -367,6 +369,36 @@ fn read_log(log: &Path) -> Result<Vec<LoggedMove>> {
         moves.push(LoggedMove { original, new });
     }
     Ok(moves)
+}
+
+/// Refuses the whole undo when a logged move went into another folder than `dest`. That happens when the duplicates
+/// folder was moved or renamed after the apply: every file would look missing, and the log would be closed for good.
+/// A path that cannot be resolved counts as outside.
+fn check_moves_inside(dest: &Path, log: &Path, moves: &[LoggedMove]) -> Result<()> {
+    let dest_dir = std::fs::canonicalize(dest).map_err(|source| Error::Io { path: dest.to_path_buf(), source })?;
+    let Some(mv) = moves.iter().find(|mv| resolve(&mv.new).is_none_or(|p| !p.starts_with(&dest_dir))) else {
+        return Ok(());
+    };
+    let logged = logged_dest(mv);
+    Err(Error::Cleanup(format!(
+        "{} moved files into {}, not into {}; move the duplicates folder back to {}, or run undo on that folder",
+        log.display(),
+        logged.display(),
+        dest.display(),
+        logged.display()
+    )))
+}
+
+/// The folder a logged move went into: the folder of `new_path` without the subfolders it shares at the end with the
+/// folder of `original_path` (the class folders, which a move keeps).
+fn logged_dest(mv: &LoggedMove) -> PathBuf {
+    fn folder(p: &Path) -> Vec<std::path::Component<'_>> {
+        p.parent().map(|d| d.components().collect()).unwrap_or_default()
+    }
+    let (new, original) = (folder(&mv.new), folder(&mv.original));
+    let shared = new.iter().rev().zip(original.iter().rev()).take_while(|(a, b)| a == b).count();
+    let keep = new.len().saturating_sub(shared).max(1).min(new.len());
+    new[..keep].iter().collect()
 }
 
 /// Whether anything (a dangling symlink included) exists at `p`. Only "not found" counts as absent; any other
@@ -853,6 +885,35 @@ mod tests {
 
         let Err(Error::Cleanup(msg)) = undo(&f.dest()) else { panic!("a third undo should be refused") };
         assert!(msg.contains("nothing to undo"), "{msg}");
+    }
+
+    #[test]
+    fn undo_refuses_a_log_from_a_moved_duplicates_folder() {
+        let f = fixture();
+        let before = snapshot(&f.root());
+        apply(&f.plan).unwrap();
+        let moved = f.tmp.path().join("ds_moved");
+        std::fs::rename(f.dest(), &moved).unwrap();
+        let moved_before = snapshot(&moved);
+        let Err(Error::Cleanup(msg)) = undo(&moved) else { panic!("undo on a moved folder should be refused") };
+        assert!(msg.contains(&*f.dest().to_string_lossy()), "{msg}");
+        assert_eq!(snapshot(&moved), moved_before, "nothing moves, and no record is written");
+        assert_eq!(snapshot(&f.root()).len(), before.len() - 1);
+
+        std::fs::rename(&moved, f.dest()).unwrap();
+        let out = undo(&f.dest()).unwrap();
+        assert_eq!((out.restored, out.finished), (1, true));
+        assert_eq!(snapshot(&f.root()), before);
+    }
+
+    #[test]
+    fn logged_dest_drops_the_shared_class_folders() {
+        let base = std::env::temp_dir();
+        let mv = LoggedMove {
+            original: base.join("ds").join("a").join("b").join("y.jpg"),
+            new: base.join("dupes").join("x").join("a").join("b").join("y_1.jpg"),
+        };
+        assert_eq!(logged_dest(&mv), base.join("dupes").join("x"));
     }
 
     #[test]
