@@ -1,6 +1,7 @@
 //! `tampi-bench`: command-line harness for the Tampi core.
 
 mod calibrate;
+mod cleanup;
 mod imagededup;
 mod paths;
 mod run;
@@ -11,6 +12,7 @@ use std::process::ExitCode;
 
 use clap::{Parser, Subcommand, ValueEnum};
 use tampi_core::compare::Thresholds;
+use tampi_core::keeper::KeepRule;
 use tampi_core::pipeline::Mode;
 use tampi_core::presets::Sensitivity;
 
@@ -53,6 +55,25 @@ impl From<SensitivityArg> for Sensitivity {
     }
 }
 
+#[derive(Clone, Copy, ValueEnum)]
+enum KeepArg {
+    Resolution,
+    Sharpest,
+    Earliest,
+    Largest,
+}
+
+impl From<KeepArg> for KeepRule {
+    fn from(k: KeepArg) -> KeepRule {
+        match k {
+            KeepArg::Resolution => KeepRule::Resolution,
+            KeepArg::Sharpest => KeepRule::Sharpest,
+            KeepArg::Earliest => KeepRule::Earliest,
+            KeepArg::Largest => KeepRule::Largest,
+        }
+    }
+}
+
 #[derive(Subcommand)]
 enum Command {
     /// Write a near-duplicate family (9 files) for every image directly in INPUT_DIR.
@@ -84,6 +105,33 @@ enum Command {
         /// Write the report here instead of stdout.
         #[arg(long)]
         out: Option<PathBuf>,
+    },
+    /// Plan which duplicates of a run report to move out of the dataset. Changes nothing.
+    Plan {
+        /// The report written by `run --out`.
+        report: PathBuf,
+        /// Write the plan (JSON) here; not inside the dataset.
+        #[arg(long)]
+        out: PathBuf,
+        /// Dataset root [default: the root recorded in the report]
+        #[arg(long)]
+        root: Option<PathBuf>,
+        /// Move duplicates here, on the same drive [default: <root>_duplicates next to the root]
+        #[arg(long)]
+        to: Option<PathBuf>,
+        /// Which image of a duplicate group stays.
+        #[arg(long, value_enum, default_value = "resolution")]
+        keep: KeepArg,
+    },
+    /// Move the duplicates a plan lists into its destination folder, and log every move.
+    Apply {
+        /// The plan written by `plan --out`.
+        plan: PathBuf,
+    },
+    /// Put back the files moved by the latest apply into DEST.
+    Undo {
+        /// The duplicates folder the plan moved files to.
+        dest: PathBuf,
     },
     /// Sweep both thresholds over labelled pairs and propose Strict / Balanced / Loose.
     Calibrate {
@@ -161,6 +209,9 @@ fn main() -> ExitCode {
             let thresholds = Thresholds { embed: t_embed.unwrap_or(preset.embed), hash: t_hash.unwrap_or(preset.hash) };
             run::cmd_run(root, model, mode.into(), thresholds, cross_class, classes, out)
         }
+        Command::Plan { report, out, root, to, keep } => cleanup::cmd_plan(report, out, root, to, keep.into()),
+        Command::Apply { plan } => cleanup::cmd_apply(plan),
+        Command::Undo { dest } => cleanup::cmd_undo(dest),
         Command::Calibrate { images, pairs, model, mode, record } => {
             calibrate::cmd_calibrate(images, pairs, model, mode.into(), record)
         }

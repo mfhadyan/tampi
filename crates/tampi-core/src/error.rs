@@ -16,6 +16,8 @@ pub enum Error {
     Model(String),
     #[error("calibration: {0}")]
     Calibration(String),
+    #[error("cleanup: {0}")]
+    Cleanup(String),
     #[error("cancelled")]
     Cancelled,
 }
