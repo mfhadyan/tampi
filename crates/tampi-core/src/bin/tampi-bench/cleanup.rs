@@ -19,8 +19,15 @@ fn io_err(path: &Path) -> impl FnOnce(std::io::Error) -> Error {
     move |source| Error::Io { path, source }
 }
 
+/// `path` made absolute and rebuilt from its components, which drops a trailing separator: a printed `"<path>\"`
+/// would turn the closing quote into a literal one in a shell.
 fn absolute(path: &Path) -> Result<PathBuf> {
-    std::path::absolute(path).map_err(io_err(path))
+    Ok(std::path::absolute(path).map_err(io_err(path))?.components().collect())
+}
+
+/// An error for an `--out` the command refuses to write.
+fn refuse_out(out: PathBuf, why: &str) -> Error {
+    Error::Io { path: out, source: std::io::Error::new(std::io::ErrorKind::InvalidInput, why.to_string()) }
 }
 
 pub fn cmd_plan(
@@ -33,7 +40,20 @@ pub fn cmd_plan(
     let bytes = std::fs::read(&report_path).map_err(io_err(&report_path))?;
     let report: RunReport = serde_json::from_slice(&bytes)
         .map_err(|e| Error::Cleanup(format!("{} is not a run report: {e}", report_path.display())))?;
-    let root = absolute(&root.unwrap_or_else(|| PathBuf::from(&report.root)))?;
+    let root = match root {
+        Some(root) => absolute(&root)?,
+        None => {
+            let recorded = Path::new(&report.root);
+            let root = absolute(recorded)?;
+            if recorded.is_relative() {
+                eprintln!(
+                    "warning: the report's root is relative; resolved it against the current folder: {}",
+                    root.display()
+                );
+            }
+            root
+        }
+    };
     if !root.is_dir() {
         return Err(Error::Cleanup(format!("dataset root {} not found; pass --root <folder>", root.display())));
     }
@@ -43,27 +63,23 @@ pub fn cmd_plan(
     };
     // Nothing writes inside a dataset root: a mistyped --out must never replace a photo.
     if is_inside(&out, &root) {
-        return Err(Error::Io {
-            path: out,
-            source: std::io::Error::new(
-                std::io::ErrorKind::InvalidInput,
-                "--out is inside the dataset root; write the plan elsewhere",
-            ),
-        });
+        return Err(refuse_out(out, "--out is inside the dataset root; write the plan elsewhere"));
     }
-    // The duplicates folder holds the log; keep the plan out of it. It may not exist yet, so compare resolved paths.
-    if let (Some(o), Some(d)) = (resolve(&out), resolve(&dest))
-        && o.starts_with(&d)
-    {
-        return Err(Error::Io {
-            path: out,
-            source: std::io::Error::new(
-                std::io::ErrorKind::InvalidInput,
-                "--out is inside the duplicates folder; write the plan elsewhere",
-            ),
-        });
+    // The duplicates folder holds the log; keep the plan out of it. It may not exist yet; is_inside allows that.
+    if is_inside(&out, &dest) {
+        return Err(refuse_out(out, "--out is inside the duplicates folder; write the plan elsewhere"));
+    }
+    // The report took a full scan to make; a mistyped --out must never replace it.
+    match (resolve(&out), resolve(&report_path)) {
+        (Some(o), Some(r)) if o != r => {}
+        (Some(_), Some(_)) => {
+            return Err(refuse_out(out, "--out is the report itself; write the plan to another file"));
+        }
+        _ => return Err(refuse_out(out, "cannot resolve --out or the report path; check that their folders exist")),
     }
     let plan = build_plan(&report, &report_path.to_string_lossy(), &bytes, &root, &dest, keep)?;
+    // The same checks apply will make, so a plan that apply would refuse is never written.
+    plan.validate()?;
     let json = serde_json::to_string_pretty(&plan).expect("a plan always serializes");
     std::fs::write(&out, json + "\n").map_err(io_err(&out))?;
 
@@ -116,7 +132,8 @@ pub fn cmd_apply(plan_path: PathBuf) -> Result<()> {
     print_skips(skips);
     if let Some(log) = &outcome.log_path {
         println!("log: {}", log.display());
-        println!("undo: tampi-bench undo \"{}\"", plan.dest.display());
+        // Rebuilt from its components in case a hand-edited plan ends in a separator.
+        println!("undo: tampi-bench undo \"{}\"", plan.dest.components().collect::<PathBuf>().display());
     }
     Ok(())
 }
@@ -134,6 +151,7 @@ pub fn cmd_undo(dest: PathBuf) -> Result<()> {
         (reason, format!("{}{detail}", s.original_path.display()))
     });
     print_skips(skips);
+    println!("log: {}", outcome.log_path.display());
     println!("record: {}", outcome.record_path.display());
     if !outcome.finished {
         println!("some files were not restored; fix the skipped paths, then run undo again");

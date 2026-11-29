@@ -289,6 +289,8 @@ pub fn run(
     if cancel.load(Ordering::SeqCst) {
         return Err(Error::Cancelled);
     }
+    // Recorded absolute, so a later `plan` run from another folder still finds the dataset.
+    let root = std::path::absolute(&config.root).map_err(|source| Error::Io { path: config.root.clone(), source })?;
 
     // Scan.
     let t_scan = Instant::now();
@@ -388,7 +390,7 @@ pub fn run(
         report_version: REPORT_VERSION,
         tampi_version: env!("CARGO_PKG_VERSION").to_string(),
         model_id: encoder.model_id().to_string(),
-        root: config.root.to_string_lossy().into_owned(),
+        root: root.to_string_lossy().into_owned(),
         settings: RunSettings {
             thresholds: config.thresholds,
             cross_class: config.cross_class,
