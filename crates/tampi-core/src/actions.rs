@@ -227,6 +227,10 @@ pub struct UndoOutcome {
     pub skipped: Vec<UndoSkipped>,
     /// The log that was undone.
     pub log_path: PathBuf,
+    /// The record this undo wrote: `<log stem>.undone.csv` when the log is finished, else `undo-<log stem>-<time>.csv`.
+    pub record_path: PathBuf,
+    /// Whether the log is now marked done. It stays open while a row is blocked, so a later undo retries it.
+    pub finished: bool,
 }
 
 /// Column names of the record an undo leaves beside its log.
@@ -241,8 +245,11 @@ struct LoggedMove {
 /// Puts back the files moved by the latest apply in `dest` that has not been undone yet, newest row first.
 ///
 /// The whole log is read and checked before anything moves. A file is skipped, not moved, when it is no longer
-/// where the log says or when something has taken its original place; nothing is ever replaced. A record,
-/// `<log name>.undone.csv`, is written beside the log, which also marks that log as done.
+/// where the log says or when something has taken its original place; nothing is ever replaced.
+///
+/// If every row ends as restored or already missing, the record is `<log name>.undone.csv` beside the log, which
+/// marks the log as done. If a row is blocked (`original_taken`, `rename_failed`), the log stays open and the record
+/// is `undo-<log stem>-<time>.csv` instead, so the next undo retries the same log once the conflict is cleared.
 ///
 /// # Errors
 /// Returns an error when there is nothing to undo, when the log is malformed, or when the record or a folder
@@ -250,7 +257,9 @@ struct LoggedMove {
 pub fn undo(dest: &Path) -> Result<UndoOutcome> {
     let log_path = find_log(dest)?;
     let moves = read_log(&log_path)?;
-    let record_path = log_path.with_extension("undone.csv");
+    let dir = state_dir(dest);
+    let stem = log_path.file_stem().unwrap_or_default().to_string_lossy().into_owned();
+    let mut record_path = unique_path(&dir.join(format!("undo-{stem}-{}.csv", timestamp_now())));
     let mut record =
         File::create_new(&record_path).map_err(|source| Error::Io { path: record_path.clone(), source })?;
     write_line(&mut record, &record_path, &write_record(&UNDONE_HEADER))?;
@@ -276,8 +285,18 @@ pub fn undo(dest: &Path) -> Result<UndoOutcome> {
             return Err(e);
         }
     }
-    record.sync_all().map_err(|source| Error::Io { path: record_path, source })?;
-    Ok(UndoOutcome { restored, skipped, log_path })
+    record.sync_all().map_err(|source| Error::Io { path: record_path.clone(), source })?;
+    let finished = skipped.iter().all(|s| s.reason == UndoSkipReason::MovedFileMissing);
+    if finished {
+        let done = log_path.with_extension("undone.csv");
+        // A rename replaces an existing target, so make sure there is none.
+        if std::fs::symlink_metadata(&done).is_ok() {
+            return Err(Error::Cleanup(format!("{} already exists", done.display())));
+        }
+        std::fs::rename(&record_path, &done).map_err(|source| Error::Io { path: done.clone(), source })?;
+        record_path = done;
+    }
+    Ok(UndoOutcome { restored, skipped, log_path, record_path, finished })
 }
 
 /// The newest log in `dest/.tampi` that has no record yet. Names sort in time order, and `log-X.csv` sorts
@@ -573,6 +592,28 @@ mod tests {
         assert_eq!(out.skipped[0].reason, UndoSkipReason::OriginalTaken);
         assert_eq!(std::fs::read(f.root().join("a").join("y.jpg")).unwrap(), b"new bytes");
         assert_eq!(std::fs::read(f.dest().join("a").join("y.jpg")).unwrap(), Y);
+        assert!(!out.finished);
+    }
+
+    #[test]
+    fn undo_keeps_a_log_open_when_a_row_is_blocked() {
+        let f = fixture();
+        apply(&f.plan).unwrap();
+        let y = f.root().join("a").join("y.jpg");
+        std::fs::write(&y, b"new bytes").unwrap();
+        let first = undo(&f.dest()).unwrap();
+        assert!(!first.finished);
+        assert!(!first.log_path.with_extension("undone.csv").exists());
+        assert!(first.record_path.file_name().unwrap().to_string_lossy().starts_with("undo-"));
+        assert!(first.record_path.exists());
+
+        std::fs::rename(&y, f.tmp.path().join("aside.jpg")).unwrap();
+        let second = undo(&f.dest()).unwrap();
+        assert_eq!((second.restored, second.finished), (1, true));
+        assert_eq!(second.log_path, first.log_path);
+        assert_eq!(std::fs::read(&y).unwrap(), Y);
+        assert!(first.log_path.with_extension("undone.csv").exists());
+        assert_eq!(second.record_path, first.log_path.with_extension("undone.csv"));
     }
 
     #[test]
