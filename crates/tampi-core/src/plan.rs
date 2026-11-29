@@ -151,7 +151,8 @@ fn check_plain_relative(path: &str) -> Result<()> {
         let mut parts = Path::new(seg).components();
         matches!((parts.next(), parts.next()), (Some(Component::Normal(n)), None) if n == seg)
     };
-    if path.starts_with('/') || path.contains('\\') || path.split('/').any(|s| s.is_empty() || !is_normal(s)) {
+    let bad_char = path.starts_with('/') || path.contains(['\\', '\r', '\n']);
+    if bad_char || path.split('/').any(|s| s.is_empty() || !is_normal(s)) {
         return Err(Error::Cleanup(format!("plan path {path:?} is not a plain path inside the dataset")));
     }
     Ok(())
@@ -165,6 +166,11 @@ impl Plan {
                 "plan version {} is not supported (expected {PLAN_VERSION})",
                 self.plan_version
             )));
+        }
+        for dir in [&self.root, &self.dest] {
+            if dir.to_string_lossy().contains(['\r', '\n']) {
+                return Err(Error::Cleanup(format!("{} contains a line break; rename the folder", dir.display())));
+            }
         }
         let mut seen = HashSet::new();
         let mut keep_rows: HashMap<usize, Vec<&PlanRow>> = HashMap::new();
@@ -382,6 +388,22 @@ mod tests {
         let (_tmp, mut plan) = built();
         plan.rows[1].rel_path = "../x.jpg".into();
         assert!(plan.validate().unwrap_err().to_string().contains("../x.jpg"));
+    }
+
+    #[test]
+    fn validate_refuses_line_breaks_in_paths() {
+        let (_tmp, mut plan) = built();
+        plan.rows[1].rel_path = "cat/a\nb.jpg".into();
+        assert!(plan.validate().is_err());
+        let (_tmp, mut plan) = built();
+        plan.rows[1].keeper = "cat/a\r.jpg".into();
+        assert!(plan.validate().is_err());
+        let (_tmp, mut plan) = built();
+        plan.root = PathBuf::from("ds\n");
+        assert!(plan.validate().unwrap_err().to_string().contains("line break"));
+        let (_tmp, mut plan) = built();
+        plan.dest = PathBuf::from("ds_duplicates\r");
+        assert!(plan.validate().unwrap_err().to_string().contains("line break"));
     }
 
     #[cfg(unix)]
