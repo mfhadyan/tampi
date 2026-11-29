@@ -2,6 +2,7 @@
 
 pub mod calibrate;
 pub mod compare;
+pub mod csv;
 pub mod decode;
 pub mod encoder;
 pub mod error;
