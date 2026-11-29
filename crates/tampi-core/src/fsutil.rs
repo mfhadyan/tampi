@@ -30,6 +30,13 @@ pub fn is_inside(path: &Path, root: &Path) -> bool {
     }
 }
 
+/// `path` in the form two paths compare equal by on this platform's file system: lower-cased on Windows, whose
+/// file systems ignore case, unchanged elsewhere.
+// shortcut: Unicode lower-casing stands in for NTFS's own case table; they agree on common scripts.
+pub fn path_key(path: &str) -> String {
+    if cfg!(windows) { path.to_lowercase() } else { path.to_string() }
+}
+
 /// Joins a `/`-separated report path onto `base`, one component at a time.
 pub fn join_rel(base: &Path, rel: &str) -> PathBuf {
     let mut out = base.to_path_buf();

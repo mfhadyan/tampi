@@ -1,12 +1,13 @@
 //! Applies a cleanup plan: moves the planned files into the duplicates folder and logs each move.
 
+use std::collections::HashSet;
 use std::fs::File;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use crate::csv::{parse_record, write_record};
-use crate::fsutil::{join_rel, resolve};
+use crate::fsutil::{join_rel, path_key, resolve};
 use crate::plan::{Action, Plan, PlanRow};
 use crate::{Error, Result};
 
@@ -26,7 +27,15 @@ pub fn state_dir(dest: &Path) -> PathBuf {
 /// Only "not found" counts as free. Any other error checking a name is returned, because it says nothing about
 /// whether the name is free.
 pub fn unique_path(p: &Path) -> Result<PathBuf> {
-    let taken = |q: &Path| exists(q).map_err(|source| Error::Io { path: q.to_path_buf(), source });
+    unique_path_except(p, &HashSet::new())
+}
+
+/// [`unique_path`] that also treats the names in `reserved` (as [`path_key`]s) as taken.
+fn unique_path_except(p: &Path, reserved: &HashSet<String>) -> Result<PathBuf> {
+    let taken = |q: &Path| {
+        let on_disk = exists(q).map_err(|source| Error::Io { path: q.to_path_buf(), source })?;
+        Ok::<_, Error>(on_disk || reserved.contains(&path_key(&q.to_string_lossy())))
+    };
     if !taken(p)? {
         return Ok(p.to_path_buf());
     }
@@ -84,9 +93,11 @@ struct Log {
 /// The plan is validated first. A row is skipped, not moved, when its file is missing or has a different size
 /// than at scan time, or when its keeper is missing. Files are only renamed, never copied or overwritten.
 ///
-/// Each row is written to the log and flushed before its file is renamed, so a crash can never leave a moved
-/// file out of the log. A row whose rename fails, or never happens because of a crash, stays in the log; [`undo`]
-/// finds nothing at its `new_path` and reports it as `moved_file_missing`.
+/// Each row is written to the log and synced to disk before its file is renamed, so neither a killed process nor a
+/// power cut can leave a moved file out of the log (unless the drive itself ignores the flush). That costs about
+/// 4 ms a row: 2,000 small files took 9 to 11 s on a Windows laptop instead of 1 to 3 s. A row whose rename fails, or never
+/// happens because of a crash, stays in the log; [`undo`] finds its file still at `original_path` and reports it as
+/// `at_original`.
 ///
 /// # Errors
 /// Returns an error for an invalid plan, or when a folder, the log or a log row cannot be written. The file of a
@@ -101,8 +112,9 @@ fn apply_with(plan: &Plan, rename: &mut dyn FnMut(&Path, &Path) -> std::io::Resu
     let mut outcome = ApplyOutcome { moved: 0, skipped: Vec::new(), log_path: None };
     let mut log: Option<Log> = None;
     if let Err(e) = move_rows(plan, rename, &mut outcome, &mut log) {
+        let failed = outcome.skipped.iter().any(|s| matches!(s.reason, SkipReason::RenameFailed(_)));
         return Err(match &log {
-            Some(log) if outcome.moved > 0 => interrupted(plan, outcome.moved, &log.path, &e),
+            Some(log) if outcome.moved > 0 || failed => interrupted(plan, &outcome, &log.path, &e),
             _ => e,
         });
     }
@@ -117,6 +129,9 @@ fn move_rows(
     outcome: &mut ApplyOutcome,
     log: &mut Option<Log>,
 ) -> Result<()> {
+    // Every target handed out in this run, failed renames included: two log rows naming one file would let undo
+    // put one file back under the other's name.
+    let mut used = HashSet::new();
     for row in plan.rows.iter().filter(|r| r.action == Action::Move) {
         let from = join_rel(&plan.root, &row.rel_path);
         let keeper = join_rel(&plan.root, &row.keeper);
@@ -129,7 +144,8 @@ fn move_rows(
             create_dir(parent)?;
         }
         // Computed right before the rename: a rename silently replaces an existing target.
-        let to = unique_path(&target)?;
+        let to = unique_path_except(&target, &used)?;
+        used.insert(path_key(&to.to_string_lossy()));
         // Write-ahead: the row is on disk before the file moves.
         log_move(plan, row, &from, &to, &keeper, log)?;
         if let Err(e) = rename(&from, &to) {
@@ -145,16 +161,26 @@ fn move_rows(
     Ok(())
 }
 
-/// The error for a run that stopped after moving files: what went wrong, how many files moved, and how to put
-/// them back.
-fn interrupted(plan: &Plan, moved: usize, log: &Path, e: &Error) -> Error {
-    // Rebuilt from its components, so a trailing separator cannot escape the closing quote in a shell.
-    let dest: PathBuf = plan.dest.components().collect();
-    Error::Cleanup(format!(
-        "{e}; {moved} files were moved before this error; log: {}; undo with: tampi-bench undo \"{}\"",
-        log.display(),
-        dest.display()
-    ))
+/// The error for a run that stopped after logging moves: what went wrong, each move that failed before it (its
+/// skip is never printed otherwise), and, if files moved, how many and how to put them back.
+fn interrupted(plan: &Plan, outcome: &ApplyOutcome, log: &Path, e: &Error) -> Error {
+    let mut msg = e.to_string();
+    for s in &outcome.skipped {
+        if let SkipReason::RenameFailed(why) = &s.reason {
+            msg += &format!("; before this error, the move of {} failed and it stayed in place: {why}", s.rel_path);
+        }
+    }
+    if outcome.moved > 0 {
+        // Rebuilt from its components, so a trailing separator cannot escape the closing quote in a shell.
+        let dest: PathBuf = plan.dest.components().collect();
+        msg += &format!(
+            "; {} files were moved before this error; log: {}; undo with: tampi-bench undo \"{}\"",
+            outcome.moved,
+            log.display(),
+            dest.display()
+        );
+    }
+    Error::Cleanup(msg)
 }
 
 /// The reason `row` cannot move now, if any.
@@ -197,7 +223,10 @@ fn log_move(plan: &Plan, row: &PlanRow, from: &Path, to: &Path, keeper: &Path, l
         &similarity,
         plan.keep_rule.name(),
     ]);
-    write_line(&mut log.file, &log.path, &line)
+    write_line(&mut log.file, &log.path, &line)?;
+    // On disk, not just with the operating system, before the rename: a power cut may then lose the rename but
+    // never the row.
+    log.file.sync_data().map_err(|source| Error::Io { path: log.path.clone(), source })
 }
 
 /// Writes `line` and a newline straight to the file, so each row reaches the operating system at once.
@@ -216,8 +245,11 @@ fn timestamp_now() -> String {
 /// Why a logged move was not undone.
 #[derive(Debug, Clone, PartialEq)]
 pub enum UndoSkipReason {
-    /// The moved file is no longer where the log says it went.
+    /// The moved file is no longer where the log says it went, and nothing is at its original path either.
     MovedFileMissing,
+    /// Nothing is where the log says the file went, but a file is at its original path: its rename never happened,
+    /// or it was moved back by hand.
+    AtOriginal,
     /// Something already sits at the original path, so putting the file back would replace it.
     OriginalTaken,
     /// The rename failed; the message is the operating system's.
@@ -229,6 +261,7 @@ impl UndoSkipReason {
     fn status(&self) -> &'static str {
         match self {
             Self::MovedFileMissing => "moved_file_missing",
+            Self::AtOriginal => "at_original",
             Self::OriginalTaken => "original_taken",
             Self::RenameFailed(_) => "rename_failed",
         }
@@ -269,18 +302,33 @@ struct LoggedMove {
 /// The whole log is read and checked before anything moves. A file is skipped, not moved, when it is no longer
 /// where the log says or when something has taken its original place; nothing is ever replaced.
 ///
-/// If every row ends as restored or already missing, the record is `<log stem>.undone.csv` beside the log, which
-/// marks the log as done. If a row is blocked (`original_taken`, `rename_failed`), the log stays open and the record
-/// is `undo-<log stem>-<time>.csv` instead, so the next undo retries the same log once the conflict is cleared.
+/// If every row ends as restored, missing or already at its original path, the record is `<log stem>.undone.csv`
+/// beside the log, which marks the log as done. If a row is blocked (`original_taken`, `rename_failed`), the log
+/// stays open and the record is `undo-<log stem>-<time>.csv` instead, so the next undo retries the same log once the
+/// conflict is cleared.
 ///
 /// # Errors
 /// Returns an error when there is nothing to undo, when the log is malformed, when a logged move went into another
-/// folder than `dest` (the duplicates folder was moved or renamed since), or when the record or a folder cannot be
-/// written.
+/// folder than `dest` (the duplicates folder was moved or renamed since), when no logged file is at either its new or
+/// its original path, or when the record or a folder cannot be written.
 pub fn undo(dest: &Path) -> Result<UndoOutcome> {
     let log_path = find_log(dest)?;
     let moves = read_log(&log_path)?;
     check_moves_inside(dest, &log_path, &moves)?;
+    // `dest` can still be a parent of the logged folder, which check_moves_inside lets through. Then every file
+    // looks gone, and going on would close the log for good.
+    let gone = |p: &Path| matches!(exists(p), Ok(false));
+    if let Some(mv) = moves.first()
+        && moves.iter().all(|mv| gone(&mv.new) && gone(&mv.original))
+    {
+        return Err(Error::Cleanup(format!(
+            "none of the {} files in {} is in the duplicates folder or back in the dataset; the log expects files such \
+             as {}; if the duplicates folder was moved, put it back so that this path exists again, then run undo on it",
+            moves.len(),
+            log_path.display(),
+            mv.new.display()
+        )));
+    }
     let dir = state_dir(dest);
     let stem = log_path.file_stem().unwrap_or_default().to_string_lossy().into_owned();
     let mut record_path = unique_path(&dir.join(format!("undo-{stem}-{}.csv", timestamp_now())))?;
@@ -310,7 +358,8 @@ pub fn undo(dest: &Path) -> Result<UndoOutcome> {
         }
     }
     record.sync_all().map_err(|source| Error::Io { path: record_path.clone(), source })?;
-    let finished = skipped.iter().all(|s| s.reason == UndoSkipReason::MovedFileMissing);
+    let finished =
+        skipped.iter().all(|s| matches!(s.reason, UndoSkipReason::MovedFileMissing | UndoSkipReason::AtOriginal));
     if finished {
         let done = log_path.with_extension("undone.csv");
         // A rename replaces an existing target, so make sure there is none.
@@ -406,31 +455,21 @@ fn read_log(log: &Path) -> Result<Vec<LoggedMove>> {
 /// Refuses the whole undo when a logged move went into another folder than `dest`. That happens when the duplicates
 /// folder was moved or renamed after the apply: every file would look missing, and the log would be closed for good.
 /// A path that cannot be resolved counts as outside.
+///
+/// The message names a logged path rather than a folder: the log does not record which part of it is the duplicates
+/// folder, and guessing can come out one level short.
 fn check_moves_inside(dest: &Path, log: &Path, moves: &[LoggedMove]) -> Result<()> {
     let dest_dir = std::fs::canonicalize(dest).map_err(|source| Error::Io { path: dest.to_path_buf(), source })?;
     let Some(mv) = moves.iter().find(|mv| resolve(&mv.new).is_none_or(|p| !p.starts_with(&dest_dir))) else {
         return Ok(());
     };
-    let logged = logged_dest(mv);
     Err(Error::Cleanup(format!(
-        "{} moved files into {}, not into {}; move the duplicates folder back to {}, or run undo on that folder",
+        "{} moved files outside {}, such as to {}; put the duplicates folder back so that this path exists again, \
+         then run undo on it",
         log.display(),
-        logged.display(),
         dest.display(),
-        logged.display()
+        mv.new.display()
     )))
-}
-
-/// The folder a logged move went into: the folder of `new_path` without the subfolders it shares at the end with the
-/// folder of `original_path` (the class folders, which a move keeps).
-fn logged_dest(mv: &LoggedMove) -> PathBuf {
-    fn folder(p: &Path) -> Vec<std::path::Component<'_>> {
-        p.parent().map(|d| d.components().collect()).unwrap_or_default()
-    }
-    let (new, original) = (folder(&mv.new), folder(&mv.original));
-    let shared = new.iter().rev().zip(original.iter().rev()).take_while(|(a, b)| a == b).count();
-    let keep = new.len().saturating_sub(shared).max(1).min(new.len());
-    new[..keep].iter().collect()
 }
 
 /// Whether anything (a dangling symlink included) exists at `p`. Only "not found" counts as absent; any other
@@ -450,6 +489,7 @@ fn restore(mv: &LoggedMove) -> Option<UndoSkipReason> {
     let blocked = |e: std::io::Error| Some(UndoSkipReason::RenameFailed(e.to_string()));
     match exists(&mv.new) {
         Ok(true) => {}
+        Ok(false) if matches!(exists(&mv.original), Ok(true)) => return Some(UndoSkipReason::AtOriginal),
         Ok(false) => return Some(UndoSkipReason::MovedFileMissing),
         Err(e) => return blocked(e),
     }
@@ -728,11 +768,10 @@ mod tests {
     }
 
     #[test]
-    fn undo_copes_when_a_later_move_reuses_the_target_of_a_failed_one() {
+    fn a_failed_move_keeps_its_target_from_later_rows() {
         let f = fixture_groups(&[&["a/x.jpg", "a/y.jpg", "a/y_1.jpg"]]);
         std::fs::create_dir_all(f.dest().join("a")).unwrap();
         std::fs::write(f.dest().join("a").join("y.jpg"), b"old").unwrap();
-        let before = snapshot(&f.root());
         let mut calls = 0;
         let out = apply_with(&f.plan, &mut |from, to| {
             calls += 1;
@@ -745,19 +784,31 @@ mod tests {
             "{:?}",
             out.skipped
         );
-        // Both rows name a/y_1.jpg: y would have gone there, and then y_1 itself did.
-        let target = f.dest().join("a").join("y_1.jpg");
-        let rows = logged_rows(&f.dest());
-        assert_eq!(rows.len(), 2);
-        assert!(rows.iter().all(|r| Path::new(&r[1]) == target), "{rows:?}");
+        // y was meant for a/y_1.jpg, so y_1 may not take that name even though y never got there.
+        let (y_target, y1_target) = (f.dest().join("a").join("y_1.jpg"), f.dest().join("a").join("y_1_1.jpg"));
+        let targets: Vec<_> = logged_rows(&f.dest()).iter().map(|r| PathBuf::from(&r[1])).collect();
+        assert_eq!(targets, [y_target, y1_target.clone()]);
 
+        // y has left the dataset and y_1's place is taken, so undo blocks the y_1 row. The y row must not then put
+        // y_1's file back under y's name.
+        let y = f.root().join("a").join("y.jpg");
+        std::fs::rename(&y, f.tmp.path().join("y_aside.jpg")).unwrap();
+        std::fs::write(f.root().join("a").join("y_1.jpg"), b"blocker").unwrap();
         let undone = undo(&f.dest()).unwrap();
-        assert_eq!((undone.restored, undone.finished), (1, true));
-        let missing =
-            UndoSkipped { original_path: f.root().join("a").join("y.jpg"), reason: UndoSkipReason::MovedFileMissing };
-        assert_eq!(undone.skipped, vec![missing]);
-        assert_eq!(snapshot(&f.root()), before);
-        assert_eq!(std::fs::read(f.dest().join("a").join("y.jpg")).unwrap(), b"old");
+        assert_eq!((undone.restored, undone.finished), (0, false));
+        assert!(!y.exists());
+        assert_eq!(std::fs::read(&y1_target).unwrap(), b"a/y_1.jpg");
+    }
+
+    #[test]
+    fn apply_error_after_a_failed_move_names_that_move() {
+        let f = fixture_groups(&[&["a/x.jpg", "a/y.jpg"], &["b/p.jpg", "b/q.jpg"]]);
+        std::fs::create_dir_all(f.dest()).unwrap();
+        std::fs::write(f.dest().join("b"), b"a file where a class folder should be").unwrap();
+        let result = apply_with(&f.plan, &mut |_, _| Err(std::io::Error::other("refused for the test")));
+        let Err(Error::Cleanup(msg)) = result else { panic!("expected a cleanup error, got {result:?}") };
+        assert!(msg.contains("the move of a/y.jpg failed and it stayed in place: refused for the test"), "{msg}");
+        assert!(!msg.contains("undo with"), "nothing moved, so there is nothing to undo: {msg}");
     }
 
     #[test]
@@ -776,7 +827,7 @@ mod tests {
 
         let out = undo(&f.dest()).unwrap();
         assert_eq!(out.restored, 1);
-        assert_eq!(out.skipped, vec![UndoSkipped { original_path: z, reason: UndoSkipReason::MovedFileMissing }]);
+        assert_eq!(out.skipped, vec![UndoSkipped { original_path: z, reason: UndoSkipReason::AtOriginal }]);
         assert!(out.finished);
         assert_eq!(out.record_path, log.with_extension("undone.csv"));
         assert_eq!(snapshot(&f.root()), before);
@@ -899,8 +950,51 @@ mod tests {
         let out = undo(&f.dest()).unwrap();
         assert_eq!(out.restored, 0);
         assert_eq!(out.skipped.len(), 1);
-        assert_eq!(out.skipped[0].reason, UndoSkipReason::MovedFileMissing);
+        assert_eq!(out.skipped[0].reason, UndoSkipReason::AtOriginal);
+        assert!(out.finished);
         assert_eq!(std::fs::read(f.root().join("a").join("y.jpg")).unwrap(), Y);
+    }
+
+    #[test]
+    fn undo_skips_a_moved_file_that_is_gone_everywhere() {
+        let f = fixture_groups(&[&["a/x.jpg", "a/y.jpg", "a/w.jpg"]]);
+        apply(&f.plan).unwrap();
+        std::fs::rename(f.dest().join("a").join("w.jpg"), f.tmp.path().join("w_aside.jpg")).unwrap();
+        let out = undo(&f.dest()).unwrap();
+        assert_eq!((out.restored, out.finished), (1, true));
+        let w = f.root().join("a").join("w.jpg");
+        assert_eq!(out.skipped, vec![UndoSkipped { original_path: w, reason: UndoSkipReason::MovedFileMissing }]);
+    }
+
+    /// `--to <x>/ds` for the dataset `ds`: the duplicates folder shares its name with the root, so the class path
+    /// alone cannot tell where it starts.
+    #[test]
+    fn undo_names_the_exact_logged_path_and_refuses_a_parent_folder() {
+        let f = fixture();
+        let before = snapshot(&f.root());
+        let dest = f.tmp.path().join("x").join("ds");
+        apply(&Plan { dest: dest.clone(), ..f.plan.clone() }).unwrap();
+        let logged = dest.join("a").join("y.jpg");
+
+        let moved = f.tmp.path().join("y");
+        std::fs::create_dir(&moved).unwrap();
+        std::fs::rename(&dest, moved.join("ds")).unwrap();
+        let Err(Error::Cleanup(msg)) = undo(&moved.join("ds")) else { panic!("undo on a moved folder is refused") };
+        assert!(msg.contains(&*logged.to_string_lossy()), "{msg}");
+
+        // Put the folder at x itself, one level short of x/ds: undo on x must refuse, not close the log.
+        std::fs::rename(f.tmp.path().join("x"), f.tmp.path().join("x_old")).unwrap();
+        std::fs::rename(moved.join("ds"), f.tmp.path().join("x")).unwrap();
+        let short = snapshot(&f.tmp.path().join("x"));
+        let Err(Error::Cleanup(msg)) = undo(&f.tmp.path().join("x")) else { panic!("undo on a parent is refused") };
+        assert!(msg.contains(&*logged.to_string_lossy()), "{msg}");
+        assert_eq!(snapshot(&f.tmp.path().join("x")), short, "no record is written");
+
+        std::fs::rename(f.tmp.path().join("x"), f.tmp.path().join("x_old").join("ds")).unwrap();
+        std::fs::rename(f.tmp.path().join("x_old"), f.tmp.path().join("x")).unwrap();
+        let out = undo(&dest).unwrap();
+        assert_eq!((out.restored, out.finished), (1, true));
+        assert_eq!(snapshot(&f.root()), before);
     }
 
     #[test]
@@ -965,16 +1059,6 @@ mod tests {
         let out = undo(&f.dest()).unwrap();
         assert_eq!((out.restored, out.finished), (1, true));
         assert_eq!(snapshot(&f.root()), before);
-    }
-
-    #[test]
-    fn logged_dest_drops_the_shared_class_folders() {
-        let base = std::env::temp_dir();
-        let mv = LoggedMove {
-            original: base.join("ds").join("a").join("b").join("y.jpg"),
-            new: base.join("dupes").join("x").join("a").join("b").join("y_1.jpg"),
-        };
-        assert_eq!(logged_dest(&mv), base.join("dupes").join("x"));
     }
 
     #[test]
