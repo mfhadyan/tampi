@@ -266,7 +266,7 @@ pub fn undo(dest: &Path) -> Result<UndoOutcome> {
     let mut restored = 0;
     let mut skipped = Vec::new();
     for mv in moves.iter().rev() {
-        let status = match restore(mv)? {
+        let status = match restore(mv) {
             None => {
                 restored += 1;
                 "restored"
@@ -290,7 +290,7 @@ pub fn undo(dest: &Path) -> Result<UndoOutcome> {
     if finished {
         let done = log_path.with_extension("undone.csv");
         // A rename replaces an existing target, so make sure there is none.
-        if std::fs::symlink_metadata(&done).is_ok() {
+        if exists(&done).map_err(|source| Error::Io { path: done.clone(), source })? {
             return Err(Error::Cleanup(format!("{} already exists", done.display())));
         }
         std::fs::rename(&record_path, &done).map_err(|source| Error::Io { path: done.clone(), source })?;
@@ -318,12 +318,14 @@ fn find_log(dest: &Path) -> Result<PathBuf> {
         }
     }
     names.sort();
-    names
-        .into_iter()
-        .rev()
-        .map(|name| dir.join(name))
-        .find(|log| std::fs::symlink_metadata(log.with_extension("undone.csv")).is_err())
-        .ok_or_else(nothing)
+    for name in names.into_iter().rev() {
+        let log = dir.join(name);
+        let marker = log.with_extension("undone.csv");
+        if !exists(&marker).map_err(|source| Error::Io { path: marker, source })? {
+            return Ok(log);
+        }
+    }
+    Err(nothing())
 }
 
 /// Reads and checks every row of `log`: the header, then 7 fields per row, method `move`, absolute paths.
@@ -354,19 +356,37 @@ fn read_log(log: &Path) -> Result<Vec<LoggedMove>> {
     Ok(moves)
 }
 
-/// Renames one file back. `None` means it was restored. The original path is checked right before the rename,
-/// because a rename silently replaces an existing target.
-fn restore(mv: &LoggedMove) -> Result<Option<UndoSkipReason>> {
-    if std::fs::symlink_metadata(&mv.new).is_err() {
-        return Ok(Some(UndoSkipReason::MovedFileMissing));
+/// Whether anything (a dangling symlink included) exists at `p`. Only "not found" counts as absent; any other
+/// error is returned, because it says nothing about whether the path is free.
+fn exists(p: &Path) -> std::io::Result<bool> {
+    match std::fs::symlink_metadata(p) {
+        Ok(_) => Ok(true),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(false),
+        Err(e) => Err(e),
     }
-    if std::fs::symlink_metadata(&mv.original).is_ok() {
-        return Ok(Some(UndoSkipReason::OriginalTaken));
+}
+
+/// Renames one file back. `None` means it was restored. The parent folder is made first and the original path is
+/// checked right before the rename, because a rename silently replaces an existing target. Anything unexpected
+/// (a stat or folder error) blocks the row instead of guessing.
+fn restore(mv: &LoggedMove) -> Option<UndoSkipReason> {
+    let blocked = |e: std::io::Error| Some(UndoSkipReason::RenameFailed(e.to_string()));
+    match exists(&mv.new) {
+        Ok(true) => {}
+        Ok(false) => return Some(UndoSkipReason::MovedFileMissing),
+        Err(e) => return blocked(e),
     }
     if let Some(parent) = mv.original.parent() {
-        create_dir(parent)?;
+        if let Err(e) = std::fs::create_dir_all(parent) {
+            return blocked(e);
+        }
     }
-    Ok(std::fs::rename(&mv.new, &mv.original).err().map(|e| UndoSkipReason::RenameFailed(e.to_string())))
+    match exists(&mv.original) {
+        Ok(false) => {}
+        Ok(true) => return Some(UndoSkipReason::OriginalTaken),
+        Err(e) => return blocked(e),
+    }
+    std::fs::rename(&mv.new, &mv.original).err().and_then(blocked)
 }
 
 #[cfg(test)]
@@ -614,6 +634,25 @@ mod tests {
         assert_eq!(std::fs::read(&y).unwrap(), Y);
         assert!(first.log_path.with_extension("undone.csv").exists());
         assert_eq!(second.record_path, first.log_path.with_extension("undone.csv"));
+    }
+
+    #[test]
+    fn undo_blocks_a_row_whose_folder_cannot_be_made() {
+        let f = fixture();
+        apply(&f.plan).unwrap();
+        let folder = f.root().join("a");
+        std::fs::rename(&folder, f.tmp.path().join("a_aside")).unwrap();
+        std::fs::write(&folder, b"a file where the folder was").unwrap();
+        let first = undo(&f.dest()).unwrap();
+        assert_eq!((first.restored, first.finished), (0, false));
+        assert!(matches!(first.skipped[0].reason, UndoSkipReason::RenameFailed(_)));
+        assert_eq!(std::fs::read(f.dest().join("a").join("y.jpg")).unwrap(), Y);
+
+        std::fs::rename(&folder, f.tmp.path().join("blocker")).unwrap();
+        std::fs::rename(f.tmp.path().join("a_aside"), &folder).unwrap();
+        let second = undo(&f.dest()).unwrap();
+        assert_eq!((second.restored, second.finished), (1, true));
+        assert_eq!(std::fs::read(folder.join("y.jpg")).unwrap(), Y);
     }
 
     #[test]
