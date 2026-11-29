@@ -56,3 +56,54 @@ pub fn write_png(root: &Path, rel: &str, img: &RgbImage) {
     std::fs::create_dir_all(p.parent().unwrap()).unwrap();
     std::fs::write(p, png_bytes(img)).unwrap();
 }
+
+/// An image record with the fields the cleanup rules look at; `dhash` is zero.
+#[allow(clippy::too_many_arguments)]
+pub fn record(
+    id: usize,
+    class: &str,
+    rel: &str,
+    w: u32,
+    h: u32,
+    sharpness: f32,
+    timestamp: i64,
+    file_size: u64,
+) -> crate::report::ImageRecord {
+    crate::report::ImageRecord {
+        id,
+        class: class.into(),
+        rel_path: rel.into(),
+        width: w,
+        height: h,
+        file_size,
+        sharpness,
+        timestamp,
+        timestamp_source: crate::features::TimestampSource::Mtime,
+        dhash: crate::report::dhash_hex(0),
+    }
+}
+
+/// A run report over `images` and `groups` at the Balanced thresholds, same-class only.
+pub fn test_report(
+    root: &Path,
+    images: Vec<crate::report::ImageRecord>,
+    groups: Vec<crate::report::Group>,
+) -> crate::report::RunReport {
+    crate::report::RunReport {
+        report_version: crate::report::REPORT_VERSION,
+        tampi_version: "0.1.0".into(),
+        model_id: "grid-v1".into(),
+        root: root.to_string_lossy().into_owned(),
+        settings: crate::report::RunSettings {
+            thresholds: crate::presets::BALANCED,
+            cross_class: false,
+            mode: crate::pipeline::Mode::Background,
+            classes: Vec::new(),
+        },
+        classes: Vec::new(),
+        images,
+        groups,
+        skipped: Vec::new(),
+        timings_ms: crate::report::Timings::default(),
+    }
+}
