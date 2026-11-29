@@ -5,7 +5,7 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use crate::csv::write_record;
+use crate::csv::{parse_record, write_record};
 use crate::fsutil::join_rel;
 use crate::plan::{Action, Plan, PlanRow};
 use crate::{Error, Result};
@@ -191,6 +191,165 @@ fn timestamp_now() -> String {
     chrono::DateTime::from_timestamp(secs, 0).unwrap_or_default().format("%Y%m%d-%H%M%S").to_string()
 }
 
+/// Why a logged move was not undone.
+#[derive(Debug, Clone, PartialEq)]
+pub enum UndoSkipReason {
+    /// The moved file is no longer where the log says it went.
+    MovedFileMissing,
+    /// Something already sits at the original path, so putting the file back would replace it.
+    OriginalTaken,
+    /// The rename failed; the message is the operating system's.
+    RenameFailed(String),
+}
+
+impl UndoSkipReason {
+    /// The `status` the record file gives this reason.
+    fn status(&self) -> &'static str {
+        match self {
+            Self::MovedFileMissing => "moved_file_missing",
+            Self::OriginalTaken => "original_taken",
+            Self::RenameFailed(_) => "rename_failed",
+        }
+    }
+}
+
+/// A logged move that was left as it is, and why.
+#[derive(Debug, Clone, PartialEq)]
+pub struct UndoSkipped {
+    pub original_path: PathBuf,
+    pub reason: UndoSkipReason,
+}
+
+/// What [`undo`] did.
+#[derive(Debug)]
+pub struct UndoOutcome {
+    pub restored: usize,
+    pub skipped: Vec<UndoSkipped>,
+    /// The log that was undone.
+    pub log_path: PathBuf,
+}
+
+/// Column names of the record an undo leaves beside its log.
+const UNDONE_HEADER: [&str; 3] = ["original_path", "new_path", "status"];
+
+/// One move read back from a log.
+struct LoggedMove {
+    original: PathBuf,
+    new: PathBuf,
+}
+
+/// Puts back the files moved by the latest apply in `dest` that has not been undone yet, newest row first.
+///
+/// The whole log is read and checked before anything moves. A file is skipped, not moved, when it is no longer
+/// where the log says or when something has taken its original place; nothing is ever replaced. A record,
+/// `<log name>.undone.csv`, is written beside the log, which also marks that log as done.
+///
+/// # Errors
+/// Returns an error when there is nothing to undo, when the log is malformed, or when the record or a folder
+/// cannot be written.
+pub fn undo(dest: &Path) -> Result<UndoOutcome> {
+    let log_path = find_log(dest)?;
+    let moves = read_log(&log_path)?;
+    let record_path = log_path.with_extension("undone.csv");
+    let mut record =
+        File::create_new(&record_path).map_err(|source| Error::Io { path: record_path.clone(), source })?;
+    write_line(&mut record, &record_path, &write_record(&UNDONE_HEADER))?;
+    let mut restored = 0;
+    let mut skipped = Vec::new();
+    for mv in moves.iter().rev() {
+        let status = match restore(mv)? {
+            None => {
+                restored += 1;
+                "restored"
+            }
+            Some(reason) => {
+                let status = reason.status();
+                skipped.push(UndoSkipped { original_path: mv.original.clone(), reason });
+                status
+            }
+        };
+        let line = write_record(&[&mv.original.to_string_lossy(), &mv.new.to_string_lossy(), status]);
+        if let Err(e) = write_line(&mut record, &record_path, &line) {
+            if status == "restored" {
+                return Err(undo_move(&mv.new, &mv.original, &e));
+            }
+            return Err(e);
+        }
+    }
+    record.sync_all().map_err(|source| Error::Io { path: record_path, source })?;
+    Ok(UndoOutcome { restored, skipped, log_path })
+}
+
+/// The newest log in `dest/.tampi` that has no record yet. Names sort in time order, and `log-X.csv` sorts
+/// before `log-X_1.csv`.
+fn find_log(dest: &Path) -> Result<PathBuf> {
+    let nothing = || Error::Cleanup(format!("nothing to undo in {}", dest.display()));
+    let dir = state_dir(dest);
+    let entries = match std::fs::read_dir(&dir) {
+        Ok(entries) => entries,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Err(nothing()),
+        Err(source) => return Err(Error::Io { path: dir, source }),
+    };
+    let mut names = Vec::new();
+    for entry in entries {
+        let entry = entry.map_err(|source| Error::Io { path: dir.clone(), source })?;
+        let name = entry.file_name().to_string_lossy().into_owned();
+        if name.starts_with("log-") && name.ends_with(".csv") && !name.ends_with(".undone.csv") {
+            names.push(name);
+        }
+    }
+    names.sort();
+    names
+        .into_iter()
+        .rev()
+        .map(|name| dir.join(name))
+        .find(|log| std::fs::symlink_metadata(log.with_extension("undone.csv")).is_err())
+        .ok_or_else(nothing)
+}
+
+/// Reads and checks every row of `log`: the header, then 7 fields per row, method `move`, absolute paths.
+/// Blank lines are skipped.
+fn read_log(log: &Path) -> Result<Vec<LoggedMove>> {
+    let text = std::fs::read_to_string(log).map_err(|source| Error::Io { path: log.to_path_buf(), source })?;
+    let bad = |line: usize, why: &str| Error::Cleanup(format!("{} line {line}: {why}", log.display()));
+    let mut lines = text.lines().enumerate().map(|(i, l)| (i + 1, l)).filter(|(_, l)| !l.trim().is_empty());
+    let header = lines.next().map(|(n, l)| parse_record(l).map_err(|e| bad(n, &e.to_string()))).transpose()?;
+    if header.as_deref() != Some(&LOG_HEADER.map(String::from)[..]) {
+        return Err(Error::Cleanup(format!("{} is not a Tampi cleanup log (unexpected header)", log.display())));
+    }
+    let mut moves = Vec::new();
+    for (n, line) in lines {
+        let fields = parse_record(line).map_err(|e| bad(n, &e.to_string()))?;
+        if fields.len() != LOG_HEADER.len() {
+            return Err(bad(n, &format!("expected {} fields, found {}", LOG_HEADER.len(), fields.len())));
+        }
+        if fields[2] != "move" {
+            return Err(bad(n, &format!("unknown method {:?}", fields[2])));
+        }
+        let (original, new) = (PathBuf::from(&fields[0]), PathBuf::from(&fields[1]));
+        if !original.is_absolute() || !new.is_absolute() {
+            return Err(bad(n, "paths must be absolute"));
+        }
+        moves.push(LoggedMove { original, new });
+    }
+    Ok(moves)
+}
+
+/// Renames one file back. `None` means it was restored. The original path is checked right before the rename,
+/// because a rename silently replaces an existing target.
+fn restore(mv: &LoggedMove) -> Result<Option<UndoSkipReason>> {
+    if std::fs::symlink_metadata(&mv.new).is_err() {
+        return Ok(Some(UndoSkipReason::MovedFileMissing));
+    }
+    if std::fs::symlink_metadata(&mv.original).is_ok() {
+        return Ok(Some(UndoSkipReason::OriginalTaken));
+    }
+    if let Some(parent) = mv.original.parent() {
+        create_dir(parent)?;
+    }
+    Ok(std::fs::rename(&mv.new, &mv.original).err().map(|e| UndoSkipReason::RenameFailed(e.to_string())))
+}
+
 #[cfg(test)]
 mod tests {
     use std::path::{Path, PathBuf};
@@ -372,5 +531,148 @@ mod tests {
         let bare = tmp.path().join("noext");
         std::fs::write(&bare, b"3").unwrap();
         assert_eq!(unique_path(&bare), tmp.path().join("noext_1"));
+    }
+
+    fn snapshot(dir: &Path) -> std::collections::BTreeMap<String, Vec<u8>> {
+        fn walk(base: &Path, dir: &Path, out: &mut std::collections::BTreeMap<String, Vec<u8>>) {
+            for entry in std::fs::read_dir(dir).unwrap() {
+                let path = entry.unwrap().path();
+                if path.is_dir() {
+                    walk(base, &path, out);
+                } else {
+                    let rel = path.strip_prefix(base).unwrap().to_string_lossy().replace('\\', "/");
+                    out.insert(rel, std::fs::read(&path).unwrap());
+                }
+            }
+        }
+        let mut out = std::collections::BTreeMap::new();
+        walk(dir, dir, &mut out);
+        out
+    }
+
+    #[test]
+    fn undo_restores_the_tree_exactly() {
+        let f = fixture();
+        let before = snapshot(&f.root());
+        apply(&f.plan).unwrap();
+        assert_ne!(snapshot(&f.root()), before);
+        let out = undo(&f.dest()).unwrap();
+        assert_eq!((out.restored, out.skipped.len()), (1, 0));
+        assert_eq!(snapshot(&f.root()), before);
+        assert!(!f.dest().join("a").join("y.jpg").exists());
+    }
+
+    #[test]
+    fn undo_skips_when_original_is_taken() {
+        let f = fixture();
+        apply(&f.plan).unwrap();
+        std::fs::write(f.root().join("a").join("y.jpg"), b"new bytes").unwrap();
+        let out = undo(&f.dest()).unwrap();
+        assert_eq!(out.restored, 0);
+        assert_eq!(out.skipped.len(), 1);
+        assert_eq!(out.skipped[0].reason, UndoSkipReason::OriginalTaken);
+        assert_eq!(std::fs::read(f.root().join("a").join("y.jpg")).unwrap(), b"new bytes");
+        assert_eq!(std::fs::read(f.dest().join("a").join("y.jpg")).unwrap(), Y);
+    }
+
+    #[test]
+    fn undo_skips_files_moved_back_by_hand() {
+        let f = fixture();
+        apply(&f.plan).unwrap();
+        std::fs::rename(f.dest().join("a").join("y.jpg"), f.root().join("a").join("y.jpg")).unwrap();
+        let out = undo(&f.dest()).unwrap();
+        assert_eq!(out.restored, 0);
+        assert_eq!(out.skipped.len(), 1);
+        assert_eq!(out.skipped[0].reason, UndoSkipReason::MovedFileMissing);
+        assert_eq!(std::fs::read(f.root().join("a").join("y.jpg")).unwrap(), Y);
+    }
+
+    #[test]
+    fn second_undo_goes_to_the_apply_before() {
+        let f = fixture();
+        let root = f.root();
+        for (class, keep, other) in [("a", "x.jpg", "y.jpg"), ("b", "p.jpg", "q.jpg")] {
+            std::fs::create_dir_all(root.join(class)).unwrap();
+            if class == "b" {
+                std::fs::write(root.join("b").join(keep), X).unwrap();
+                std::fs::write(root.join("b").join(other), Y).unwrap();
+            }
+        }
+        let images = vec![
+            record(0, "a", "a/x.jpg", 4000, 3000, 5.0, 1, X.len() as u64),
+            record(1, "a", "a/y.jpg", 2000, 1000, 5.0, 2, Y.len() as u64),
+            record(2, "b", "b/p.jpg", 4000, 3000, 5.0, 3, X.len() as u64),
+            record(3, "b", "b/q.jpg", 2000, 1000, 5.0, 4, Y.len() as u64),
+        ];
+        let group = |id, class: &str, a, b| Group {
+            id,
+            cross_class: false,
+            classes: vec![class.into()],
+            members: vec![a, b],
+            pairs: vec![PairScore { a, b, cosine: 0.99, hamming: 10 }],
+        };
+        let report = test_report(&root, images, vec![group(0, "a", 0, 1), group(1, "b", 2, 3)]);
+        let plan = build_plan(&report, "report.json", b"{}", &root, &f.dest(), KeepRule::Resolution).unwrap();
+        let part =
+            |id: usize| Plan { rows: plan.rows.iter().filter(|r| r.group_id == id).cloned().collect(), ..plan.clone() };
+        assert_eq!(apply(&part(0)).unwrap().moved, 1);
+        assert_eq!(apply(&part(1)).unwrap().moved, 1);
+
+        let first = undo(&f.dest()).unwrap();
+        assert_eq!(first.restored, 1);
+        assert!(root.join("b").join("q.jpg").exists());
+        assert!(!root.join("a").join("y.jpg").exists());
+
+        let second = undo(&f.dest()).unwrap();
+        assert_eq!(second.restored, 1);
+        assert!(root.join("a").join("y.jpg").exists());
+        assert_ne!(first.log_path, second.log_path);
+
+        let Err(Error::Cleanup(msg)) = undo(&f.dest()) else { panic!("a third undo should be refused") };
+        assert!(msg.contains("nothing to undo"), "{msg}");
+    }
+
+    #[test]
+    fn undo_with_no_logs_has_nothing_to_undo() {
+        let f = fixture();
+        let Err(Error::Cleanup(msg)) = undo(&f.dest()) else { panic!("expected a refusal") };
+        assert!(msg.contains("nothing to undo"), "{msg}");
+    }
+
+    #[test]
+    fn undo_refuses_a_malformed_log_before_moving() {
+        let f = fixture();
+        let log = apply(&f.plan).unwrap().log_path.unwrap();
+        let mut text = std::fs::read_to_string(&log).unwrap();
+        text.push_str(
+            "C:/x,C:/y
+",
+        );
+        std::fs::write(&log, text).unwrap();
+        let Err(Error::Cleanup(msg)) = undo(&f.dest()) else { panic!("expected a refusal") };
+        assert!(msg.contains(&log.file_name().unwrap().to_string_lossy().into_owned()), "{msg}");
+        assert!(msg.contains("line 3"), "{msg}");
+        assert_eq!(std::fs::read(f.dest().join("a").join("y.jpg")).unwrap(), Y);
+        assert!(!f.root().join("a").join("y.jpg").exists());
+    }
+
+    #[test]
+    fn undo_writes_a_record_and_ignores_trailing_blank_lines() {
+        let f = fixture();
+        let log = apply(&f.plan).unwrap().log_path.unwrap();
+        let mut text = std::fs::read_to_string(&log).unwrap();
+        text.push_str(
+            "
+
+",
+        );
+        std::fs::write(&log, text).unwrap();
+        let out = undo(&f.dest()).unwrap();
+        assert_eq!(out.restored, 1);
+        let record_path = out.log_path.with_extension("undone.csv");
+        let lines = log_lines(&record_path);
+        assert_eq!(lines[0], "original_path,new_path,status");
+        assert_eq!(lines.len(), 2);
+        assert!(parse_record(&lines[1]).unwrap()[2] == "restored");
     }
 }
