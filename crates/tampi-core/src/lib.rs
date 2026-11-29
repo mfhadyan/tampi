@@ -6,6 +6,7 @@ pub mod decode;
 pub mod encoder;
 pub mod error;
 pub mod features;
+pub mod fsutil;
 pub mod group;
 pub mod label_page;
 pub mod mem;
