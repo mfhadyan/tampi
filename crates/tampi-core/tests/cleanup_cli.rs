@@ -145,3 +145,15 @@ fn undo_with_nothing_to_undo_fails_cleanly() {
     assert_eq!(o.status.code(), Some(1));
     assert!(stderr(&o).contains("nothing to undo"), "{}", stderr(&o));
 }
+
+#[test]
+fn plan_refuses_out_inside_the_destination() {
+    let (d, _ds, report) = dataset();
+    let dest = d.path().join("ds_duplicates");
+    assert!(!dest.exists());
+    let target = dest.join("plan.json");
+    let o = bench(&["plan".as_ref(), report.as_os_str(), "--out".as_ref(), target.as_os_str()]);
+    assert_eq!(o.status.code(), Some(1));
+    assert!(stderr(&o).contains("inside the duplicates folder"), "{}", stderr(&o));
+    assert!(!target.exists());
+}

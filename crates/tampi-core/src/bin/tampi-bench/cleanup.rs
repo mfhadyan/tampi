@@ -3,7 +3,7 @@
 use std::path::{Path, PathBuf};
 
 use tampi_core::actions::{self, SkipReason, UndoSkipReason};
-use tampi_core::fsutil::default_dest;
+use tampi_core::fsutil::{default_dest, resolve};
 use tampi_core::keeper::KeepRule;
 use tampi_core::plan::{Plan, build_plan, summarize};
 use tampi_core::report::RunReport;
@@ -48,6 +48,18 @@ pub fn cmd_plan(
             source: std::io::Error::new(
                 std::io::ErrorKind::InvalidInput,
                 "--out is inside the dataset root; write the plan elsewhere",
+            ),
+        });
+    }
+    // The duplicates folder holds the log; keep the plan out of it. It may not exist yet, so compare resolved paths.
+    if let (Some(o), Some(d)) = (resolve(&out), resolve(&dest))
+        && o.starts_with(&d)
+    {
+        return Err(Error::Io {
+            path: out,
+            source: std::io::Error::new(
+                std::io::ErrorKind::InvalidInput,
+                "--out is inside the duplicates folder; write the plan elsewhere",
             ),
         });
     }
