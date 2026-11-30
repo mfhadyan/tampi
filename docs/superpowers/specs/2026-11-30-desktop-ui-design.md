@@ -80,7 +80,7 @@ The owner also picked the **Queue** layout for Review over the **Sheet** layout 
 
 ## The screens
 
-The approved mockup is at `.superpowers/brainstorm/*/content/screens-v6.html`. It isn't committed, because it embeds the owner's images. The text below is the source of truth.
+The approved mockup is committed as `docs/superpowers/specs/2026-11-30-desktop-ui-mockup.html`, with grey placeholders in place of the owner's photos. It carries the exact styles: tokens, buttons, segments, tooltips and rows. The text below is the source of truth where the two differ.
 
 ### 1. Home
 
