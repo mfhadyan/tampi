@@ -1,6 +1,6 @@
 # Desktop app, first version: scan, review, move, undo
 
-Date: 2026-11-30. Status: approved by the owner on 2026-11-30, with "count only" for files that stay.
+Date: 2026-11-30. Status: approved by the owner on 2026-11-30, with "count only" for files that stay. Revised 2026-12-01 on measured evidence: Review's first list is the look-alikes, lowest similarity first (see Evidence). Every UI decision is to be proven by measurement or data (see Testing).
 
 This covers SPEC M2 and M3 as one milestone. The file-moving core of M3 already shipped as the `plan`, `apply` and `undo` commands (PR #4 and PR #5, `docs/cleanup.md`).
 
@@ -10,7 +10,7 @@ The owner cleaned their rice dataset from the command line, with Claude making c
 
 ## How the owner reviews
 
-The owner checks the least-similar pairs first, then approves everything else at once. The Review screen is built around exactly that. It does not step through every group.
+The owner checks the riskiest pairs first, then approves everything else at once. The Review screen is built around exactly that. It does not step through every group. Which pairs are riskiest was measured, not assumed: see Evidence.
 
 ## Goals
 
@@ -122,13 +122,13 @@ The left column lists the classes, one checkbox each, with an image count. Each 
 
 ```
  Original images  147 groups · 295 to move · 186 stay       (i) [Strict|Balanced|Loose]
- ┌ Least similar  39 ┐  Least similar (i)
+ ┌ Look-alikes   204 ┐  Look-alikes (i)
  │ All pairs     295 │  ┌──────────────────────────────────────────────────────────┐
- │ CLASSES           │  │ [KEEP photo]   [MOVE photo]   85.5% similar · Blast       │
- │ Blast          57 │  │                               blast_773 / blast_781       │
+ │ CLASSES           │  │ [KEEP photo]   [MOVE photo]   97.1% similar · Brown spot  │
+ │ Blast          57 │  │                               brown spot_986 / _984       │
  │ …                 │  │                               [Keep both  K] [Swap  S]    │
  └───────────────────┘  └──────────────────────────────────────────────────────────┘
-                        … 256 more pairs · 97 to 100% similar · moved with the rest [Show them]
+                        … 91 more pairs · matching pixels · moved with the rest [Show them]
  ↑↓ pair  K keep both  S swap  Space view large          1 kept back  [ Move 294 files ]
 ```
 
@@ -137,10 +137,11 @@ The left column lists the classes, one checkbox each, with an image count. Each 
 **Files that stay** (owner decision, 2026-11-30: count only). Check rows, which match the keeper only through another photo, are not listed in Review. The top bar shows their number, "186 stay", with an *i* tooltip: they only match through another photo, and Scan again after moving finds the real duplicates among them. This is the owner's proven two-pass workflow from the CLI. A Keep both row is a user edit and is counted under "kept back", not under "stay".
 
 **The lists:**
-- **Least similar** lists the Move rows whose cosine to the keeper is below the sensitivity's `T_embed`, so the hash rule alone linked them. They are ordered lowest cosine first.
+- **Look-alikes** lists the Move rows whose pixel fingerprints differ (Hamming to the keeper above the sensitivity's `T_hash`), so only the embedding rule linked them. They are ordered lowest cosine first. Its *i* says: these look alike but their pixels differ; every mistake in the owner's labelled pairs was here, so check from the top until mistakes stop showing up.
 - **All pairs** lists every Move row, lowest cosine first.
 - **Classes** filter All pairs.
-- Below the Least similar list, one line sums up the rest, with "Show them".
+- Below the Look-alikes list, one line sums up the rest, the pairs whose fingerprints match: "N more pairs · matching pixels · moved with the rest", with "Show them".
+- When there are no look-alikes, Review opens on All pairs.
 
 **Actions on the current pair:**
 - **Keep both (K)** turns the Move row into Stays, and pressing it again reverts it. On a Stays row the button reads "Move it".
@@ -236,6 +237,51 @@ The webview never touches files directly. It does only two things on its own: re
   - the keyboard alone, from Home to Done;
   - light and dark mode;
   - the macOS build, by the owner on the Mac: commands given, as for the M0 benchmark.
+- **Proven, not assumed** (owner requirement, 2026-12-01). Every UI component and decision is backed by a measurement or by data, recorded in `docs/ui-evidence.md`:
+  - **Measured in the running app,** in WebView2 on Windows and in WKWebView on the owner's Mac:
+    - segments within 1px of equal width;
+    - Setup controls sharing one left edge and the 264px width;
+    - no label wrapping to a second line;
+    - every tooltip opening on hover and focus, closing on Esc, and fully visible and on top at the window edges;
+    - contrast of text and component edges, light and dark;
+    - target and button sizes;
+    - a 3px focus ring on every Tab stop;
+    - a keyboard-only pass from Home to Done;
+    - reduced motion;
+    - the Review layout at 1024 × 700.
+  - **Checked against data:**
+    - the look-alike list and its order (Evidence, below);
+    - the Setup time estimate against real scan times;
+    - showing full-size images without thumbnail files, by scroll frame times on a first-pass-sized list (about 1,759 pairs);
+    - Scan again as Done's primary action (the second pass);
+    - Balanced as the default (M1 calibration).
+  - **Taste** (wording, colours) is proven by the owner's review of the running app, screen by screen.
+  - A check that fails is fixed, or comes back to the owner as a decision. It is never waived silently.
+
+## Evidence
+
+**Which pairs are risky** (2026-12-01). The first design put first the pairs linked by the hash rule alone (cosine below `T_embed`). Measured against labels, that list held no mistakes:
+
+- **M1's labelled set:** 144 pairs, of which Balanced accepts 93.
+
+  | Pairs Balanced accepts | Pairs | Not duplicates |
+  |---|---|---|
+  | Hash only | 25 | 0 |
+  | Hash and embedding | 28 | 0 |
+  | Embedding only: look-alikes, Hamming above 4 | 40 | 3 |
+
+- **The owner's 100 labels** (2026-12-01): a random sample of the 1,180 look-alikes the first CLI pass moved, labelled blind to the scores. 3 were not duplicates: 3.0%, with a 95% Wilson interval of 1.0–8.5%. The data is in `calibration/lookalikes-2026-12-01.csv`.
+- **Order of the look-alike list:** how far down you must look to find all three mistakes.
+
+  | Order | Owner's 100 | M1's 40 |
+  |---|---|---|
+  | Lowest cosine first | 23 | 17 |
+  | Highest Hamming first | 19 | 29 |
+  | Random (expected) | 76 | 31 |
+
+  Lowest cosine first beats random on both sets. Highest Hamming first won on the owner's sample by 4 places, but was no better than random on M1's set.
+
+  The owner chose lowest cosine first. That departs from the rule fixed before labelling ("the best order on the new sample"), because a 4-place lead resting on 3 mistakes is not evidence.
 
 ## Left to the builder
 
@@ -253,7 +299,7 @@ The webview never touches files directly. It does only two things on its own: re
 | §6.2: cache and thumbnails in `<root>/.tampi/` | nothing written in the root; no cache yet (M4); later caches go in the app's data folder | training loaders read every subfolder as a class |
 | §6.7: `_duplicates/` inside the root | sibling `<root>_duplicates` by default | the same reason; the owner decided this in the CLI work |
 | §10 Setup: "Move to: … or Trash" | no Trash | Undo can't reverse it |
-| §10 Review: group list on the left, a grid of the group | a pair queue, least similar first, with class filters on the left | how the owner actually reviews |
+| §10 Review: group list on the left, a grid of the group | a pair queue, look-alikes first (lowest cosine first), with class filters on the left | how the owner actually reviews; where the mistakes were measured to be |
 | §10 Done: Undo · Open folder · New scan | Scan again (primary) · Open folder · Undo | a second pass found 15% more |
 | §6.4, §10 Setup: opt-in cross-class toggle, cross-class groups marked in Review | no toggle; scans are within each class | cross-class groups never move, and Review lists only moves (owner chose count only) |
 | §7: pause/resume, resume after restart | pause/resume in-session only | restart-resume needs the M4 cache |

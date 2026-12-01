@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** A Tauri 2 + Svelte 5 desktop app with five screens (Home, Setup, Scanning, Review, Done) that scans a dataset folder, lets the owner check the least similar pairs, moves the duplicates and can undo it, all on top of the existing `tampi-core`.
+**Goal:** A Tauri 2 + Svelte 5 desktop app with five screens (Home, Setup, Scanning, Review, Done) that scans a dataset folder, lets the owner check the look-alike pairs first (where the mistakes were measured to be), moves the duplicates and can undo it, all on top of the existing `tampi-core`.
 
 **Architecture:** `tampi-core` gains three small changes: a pause flag and a last-file name in progress, a split of `pipeline::run` into an expensive `extract` and a cheap `Extracted::report`, and a shared `plan::group_rows`. A new workspace crate `src-tauri/` (`tampi-app`) holds the session (features, the plan being edited) and exposes Tauri commands; Rust owns the plan, the webview only sends edits. `ui/` is a Svelte 5 + TypeScript + Vite app whose Review logic lives in plain TypeScript modules tested with Vitest.
 
@@ -24,6 +24,8 @@
 - Errors reach the UI as one plain line; I/O errors name the path (`tampi_core::Error`'s `Display` already does).
 - Tokens and component styles come from the mockup file: warm grey neutrals, straw accent (`--accent`) for risk, green (`--keep`) for keep.
 - Never commit dataset images or model weights. Commit messages end with `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`.
+- Every UI rule above is proven by measurement, not by eye. `tampiEvidence()` (Task 8) runs in Chromium (the browser pane), WebView2 and WKWebView, and the results go in `docs/ui-evidence.md`. A failing check is fixed or brought to the owner, never waived.
+- Review's first list is the look-alikes (Hamming above `T_hash`), lowest cosine first. This was measured: see the design's Evidence section.
 - Every Tauri command is declared `#[tauri::command(rename_all = "snake_case")]`, so JS passes snake_case argument names; DTO fields are snake_case on both sides.
 
 ## Review Focus
@@ -262,7 +264,7 @@ impl Review {
     pub fn new(report: RunReport, root: &Path, dest: &Path, rule: KeepRule) -> Result<Review>;
     pub fn rows(&self) -> Vec<RowView>;              // every non-Keep row, plan order
     pub fn groups(&self) -> usize;
-    pub fn t_embed(&self) -> f32;                    // plan.thresholds.embed
+    pub fn t_hash(&self) -> u32;                     // plan.thresholds.hash: Hamming above it = a look-alike
     pub fn set_stays(&mut self, rel_path: &str, on: bool) -> Result<RowView>;
     pub fn swap(&mut self, group_id: usize, new_keeper: &str) -> Result<Vec<RowView>>; // that group's non-Keep rows
     pub fn into_plan(self) -> Plan;
@@ -282,7 +284,7 @@ impl Review {
 
 ```rust
 #[test] fn new_lists_every_non_keep_row() {
-    // rows() == [b Move kept_back false, c Check kept_back false]; keeper "cat/a.jpg"; groups() == 1; t_embed() == 0.970
+    // rows() == [b Move kept_back false, c Check kept_back false]; keeper "cat/a.jpg"; groups() == 1; t_hash() == 4
 }
 #[test] fn set_stays_turns_a_move_into_kept_back_and_back() {
     // set_stays("cat/b.jpg", true) → action Check, kept_back true; set_stays(.., false) → Move, kept_back false
@@ -320,7 +322,7 @@ impl Review {
 |---|---|---|
 | `start_scan` (async) | `config: ScanConfig { root: String, classes: Vec<String>, mode: Mode }`, `on_progress: Channel<ScanProgress>` | `ScanSummary { images: usize, skipped: usize }` |
 | `pause_scan` / `resume_scan` / `cancel_scan` | — | `()` |
-| `review` (async) | `sensitivity: Sensitivity, keep: KeepRule, dest: String` | `ReviewData { root, dest, groups, t_embed, rows: Vec<RowView> }` |
+| `review` (async) | `sensitivity: Sensitivity, keep: KeepRule, dest: String` | `ReviewData { root, dest, groups, t_hash, rows: Vec<RowView> }` |
 | `set_stays` | `rel_path: String, on: bool` | `RowView` |
 | `swap` | `group_id: usize, new_keeper: String` | `Vec<RowView>` |
 | `apply` (async) | — | `ApplyResult { moved, skipped: Vec<Skip>, dest, images_left, warning: Option<String> }` |
@@ -421,9 +423,11 @@ impl Review {
 ### Task 8: UI foundation — API types, formatting, tooltips, shared components
 
 **Files:**
-- Create: `ui/src/lib/api.ts`, `ui/src/lib/format.ts` (+ `format.test.ts`), `ui/src/lib/tooltip.ts` (+ `tooltip.test.ts`), `ui/src/lib/dev-mock.ts`
+- Create: `ui/src/lib/api.ts`, `ui/src/lib/format.ts` (+ `format.test.ts`), `ui/src/lib/tooltip.ts` (+ `tooltip.test.ts`), `ui/src/lib/dev-mock.ts`, `ui/src/lib/evidence.ts` (+ `evidence.test.ts`)
 - Create: `ui/src/components/Info.svelte`, `Segmented.svelte`, `Confirm.svelte`
+- Create: `docs/ui-evidence.md`
 - Modify: `ui/src/App.svelte` (a screen router: `'home' | 'setup' | 'scanning' | 'review' | 'done'`, plus the shared `dataset`, `settings` and `result` state), `ui/src/main.ts`
+- Modify: `src-tauri/src/commands.rs`, `src-tauri/src/main.rs` (the debug-only `save_evidence`)
 
 **Interfaces:**
 - Produces:
@@ -444,7 +448,34 @@ impl Review {
   - `<Info label text />`: renders `.tipw` > `button.info[aria-label][aria-describedby]` + `span.tip[role=tooltip][popover=manual]`, with a unique id.
   - `<Segmented legend name options={[{value,label}]} bind:value width />`: a `fieldset.seg` with a visually hidden legend, all segments the same width.
   - `<Confirm bind:this />`: exposes `ask({ title, body, confirm, cancel }): Promise<boolean>` on a native `<dialog>` opened with `showModal()`. Esc resolves false.
-  - `dev-mock.ts`: `installMock()` uses `mockIPC` and `mockConvertFileSrc` from `@tauri-apps/api/mocks` to answer every command with a made-up dataset: 6 classes, about 12 pairs with cosines from 0.85 to 0.995, a few Check rows, and `src` paths left empty; every image spot renders no `<img>` for an empty path, so the grey `.ph` box shows. `start_scan` resolves after 2 s. `main.ts` calls it only when `import.meta.env.DEV && !('__TAURI_INTERNALS__' in window)`, through a dynamic import, so it never ships. This lets each screen be checked in a plain browser.
+  - `dev-mock.ts`: `installMock()` uses `mockIPC` and `mockConvertFileSrc` from `@tauri-apps/api/mocks` to answer every command with a made-up dataset: 6 classes and about 12 pairs, a few Check rows, and `t_hash` 4. The pairs are 6 look-alikes (cosine 0.970–0.99, Hamming 6–30) and 6 fingerprint matches (Hamming 0–4, cosine 0.85–0.999), and `src` paths left empty; every image spot renders no `<img>` for an empty path, so the grey `.ph` box shows. `start_scan` resolves after 2 s. `main.ts` calls it only when `import.meta.env.DEV && !('__TAURI_INTERNALS__' in window)`, through a dynamic import, so it never ships. This lets each screen be checked in a plain browser. A query parameter `?screen=<name>` opens that screen directly, with mock state.
+  - `evidence.ts` is dev-only. `main.ts` installs it on `window` under `import.meta.env.DEV`, in the real app too. It measures the current screen and returns `{ screen, scheme, width, height, engine, checks: { name, pass, failures: { target, value }[] }[] }`. The checks:
+    - `segments`: in every `fieldset.seg`, the widest and narrowest label differ by at most 1px.
+    - `controls` (Setup): the four `.field` controls' left edges differ by at most 1px, and each is 264 ± 1px wide.
+    - `nowrap`: every `.lab`, `.btn`, `.seg label`, `.tag`, `.h3`, sidebar button and recent title sits on one line. A `Range` over its text gives client rects that all share one `top`.
+    - `sizes`: every visible `button`, `select`, `.seg label` and `label.cls` is at least 30px tall, and every `.btn:not(.sm)`, `select` and `.folder span` at least 36px.
+    - `contrast-text`: every visible text against its effective background (the first ancestor with an opaque background) is at least 4.5:1, or 3:1 at ≥ 24px or ≥ 18.66px bold. Disabled controls are exempt.
+    - `contrast-edges`: the border of every `select`, `.folder span`, `fieldset.seg`, `.btn.secondary` and `.info` against its parent's background is at least 3:1. **Expected to fail on the mockup's `--line` (#dedad2 on white is about 1.4:1).** The fix is an `--edge` token for control borders, chosen so this check passes in light and dark; `--line` stays for separators.
+    - `tooltips`: for every `.tipw`:
+      - pointerenter opens its `.tip`;
+      - the tip's box lies inside the viewport, and `elementFromPoint` at its centre is inside the tip;
+      - an Escape keydown closes it;
+      - `focus()` on the button opens it, and `blur()` closes it;
+      - the `.tip` is a DOM descendant of `.tipw`, so pointing at it keeps it open.
+    - `motion`: the stylesheets hold a `(prefers-reduced-motion: reduce)` rule that sets `transition: none` and `animation: none` on `*, *::before, *::after`.
+    - `layout`: there is no horizontal page scroll; on Review, every visible `.ph` is at least 200px wide.
+  - `tampiEvidence.focused()` returns the active element and its computed outline. The tester presses real Tab keys, because synthetic events do not move focus. A stop passes with a solid outline of at least 3px.
+  - `tampiScrollTest()` scrolls `.queue` from top to bottom at 2,000 px/s using `requestAnimationFrame`. It records the frame times, and for each `img` that enters the view, the milliseconds until it has decoded. It returns `{ frames, p50, p95, maxBlankMs, images }`. A pass is p95 ≤ 33 ms and `maxBlankMs` ≤ 1,000.
+  - **Debug builds only:** Ctrl+Shift+E runs `tampiEvidence()` and calls `save_evidence(name, json)`. That writes `<workspace>/target/ui-evidence/<screen>-<scheme>-<w>x<h>-<engine>.json` and refuses a name that holds a path separator. The command and its registration are `#[cfg(debug_assertions)]`.
+
+**Evidence steps** (Tasks 9, 10, 12 and 13 run these on their screens):
+1. Run `npm run dev -w ui` with the dev mock. In the browser pane, open each screen state at 1440×900 and 1024×700, in light and dark (`resize_window` with `colorScheme`).
+2. Run `tampiEvidence()`. Every check must pass.
+3. Walk the screen with real Tab presses, reading `tampiEvidence.focused()` at each stop.
+4. Record the numbers in `docs/ui-evidence.md`, in the Chromium column. The WebView2 and WKWebView columns are filled in Task 14.
+5. Show the owner screenshots of each state, sent as files and not committed.
+6. A failing check is fixed. When the fix changes the approved look, list it under "Changed by measurement" in `docs/ui-evidence.md` for the owner. Nothing is waived.
+7. Real-app screenshots or JSON from the owner's data must not contain photos when committed: numbers only.
 
 - [ ] **Step 1: Write the failing tests:**
 
@@ -462,15 +493,26 @@ expect(placeTip({top: 300, bottom: 320, left: 490, width: 20}, {width: 200, heig
   .toEqual({ top: 230, left: 400, below: false, ax: 100 });
 expect(placeTip({top: 20, bottom: 40, left: 490, width: 20}, {width: 200, height: 60}, 1000).below).toBe(true); // top = 50
 expect(placeTip({top: 300, bottom: 320, left: 985, width: 20}, {width: 200, height: 60}, 1000).left).toBe(792);
+// evidence.test.ts — the pure helpers behind the checks
+expect(contrast("#000000", "#ffffff")).toBeCloseTo(21, 1);
+expect(contrast("#767676", "#ffffff")).toBeGreaterThanOrEqual(4.5); expect(contrast("#777777", "#ffffff")).toBeLessThan(4.5);
+expect(contrast("#dedad2", "#ffffff")).toBeLessThan(3); // the mockup's --line on a control: the known edge failure
+expect(parseColor("rgb(31, 95, 191)")).toEqual([31, 95, 191]); expect(parseColor("rgba(0, 0, 0, 0)")).toBeNull(); // transparent
+expect(percentile([10, 20, 30, 40, 50, 60, 70, 80, 90, 100], 0.95)).toBe(100);
+expect(oneLine([{top: 10}, {top: 10.4}])).toBe(true); expect(oneLine([{top: 10}, {top: 28}])).toBe(false); // 0.5px tolerance
 ```
 
 - [ ] **Step 2: Run them to see them fail** — `npm test -w ui`
-- [ ] **Step 3: Implement** the modules and components. `App.svelte` renders an empty `.body` per screen for now.
-- [ ] **Step 4: Verify**
+- [ ] **Step 3: Implement** the modules and components. `App.svelte` renders an empty `.body` per screen for now. Add the global reduced-motion rule to `app.css`.
+- [ ] **Step 4: Start `docs/ui-evidence.md`:**
+  - one table per screen, with the checks as rows and the columns Chromium (pane), WebView2 and WKWebView;
+  - a "Data" section, copying the design's Evidence (look-alikes: both tables), with rows to fill in Task 14 for the time estimate, the scroll test and Scan again;
+  - an empty "Changed by measurement" section.
+- [ ] **Step 5: Verify**
   - Run `npm test -w ui`, `npm run check -w ui` and `npm run build -w ui`.
-  - Then `npm run dev -w ui` and open http://localhost:5173 in the browser pane.
-  - On a test page that places an `Info` inside a scrolling panel, the tooltip opens on hover and on Tab focus, closes on Esc, and is not clipped by the panel.
-- [ ] **Step 5: Commit** — `feat(ui): API types, formatting, tooltips and shared controls`
+  - Then `npm run dev -w ui` and open http://localhost:5173/?screen=kit, a dev-only page that places an `Info` at the top edge, at the bottom edge and inside a scrolling panel, plus a `Segmented` and a `Confirm`.
+  - Run the Evidence steps on it. Expect `contrast-edges` to fail until `--edge` is added; then every check passes, and the numbers are in `docs/ui-evidence.md`.
+- [ ] **Step 6: Commit** — `feat(ui): API types, formatting, tooltips, shared controls and evidence checks`
 
 ---
 
@@ -504,15 +546,15 @@ Setup, following the mockup's Setup with the Cross-class row gone:
   - Scan goes to Scanning.
 
 - [ ] **Step 1: Build** both screens.
-- [ ] **Step 2: Verify in the browser pane with the dev mock**, at 1024×700 and 1440×900, light and dark:
-  - the segments are equal width;
-  - the four controls share one left edge and one width;
-  - labels don't wrap;
-  - Tab reaches every control with a visible 3px ring;
-  - arrow keys move the radio choice;
-  - each *i* works.
+- [ ] **Step 2: Evidence** (see "Evidence steps", Task 8) on these states:
+  - Home with recents;
+  - Home with a missing recent;
+  - Home with no model;
+  - Setup;
+  - Setup with a destination error;
+  - Setup with no images.
 
-  Then run `npm run check -w ui` and `npm test -w ui`.
+  Also check that arrow keys move each radio choice. Then run `npm run check -w ui` and `npm test -w ui`.
 - [ ] **Step 3: Verify in the real app** — `npm run tauri dev`. Open `fixtures/` (or any small folder), see its classes, change the destination to a folder inside the root, and see the refusal.
 - [ ] **Step 4: Commit** — `feat(ui): Home and Setup screens`
 
@@ -541,12 +583,13 @@ Behaviour, following the mockup's Scanning:
 - **Nothing found:** with zero Move rows, it still goes to Review, which shows the empty state (Task 12).
 
 - [ ] **Step 1: Build** it.
-- [ ] **Step 2: Verify in the real app** on a copy of a small folder (`fixtures/source` copied to a temp folder):
+- [ ] **Step 2: Evidence** (see "Evidence steps", Task 8) on Scanning, Scanning paused and the cancel dialog, with the dev mock.
+- [ ] **Step 3: Verify in the real app** on a copy of a small folder (`fixtures/source` copied to a temp folder):
   - progress moves and the strip fills;
   - Pause stops the counter, and Resume continues;
   - Cancel after 10 s asks, and Cancel before 10 s doesn't;
   - the window stays responsive throughout.
-- [ ] **Step 3: Commit** — `feat(ui): Scanning screen with pause, resume and cancel`
+- [ ] **Step 4: Commit** — `feat(ui): Scanning screen with pause, resume and cancel`
 
 ---
 
@@ -560,14 +603,14 @@ Behaviour, following the mockup's Scanning:
 - Produces:
 
 ```ts
-export type View = { kind: "least" } | { kind: "all" } | { kind: "class"; name: string };
+export type View = { kind: "lookalikes" } | { kind: "all" } | { kind: "class"; name: string };
 export function pairs(rows: Row[]): Row[];            // action "move" or kept_back; cosine ascending, then rel_path
-export function list(rows: Row[], view: View, tEmbed: number): Row[]; // least: cosine < tEmbed; class: that class
-export function counts(rows: Row[], tEmbed: number): {
-  least: number; all: number; classes: [string, number][]; // classes with ≥ 1 pair, sorted by name
-  moves: number; keptBack: number; stays: number;          // stays = check && !kept_back
+export function list(rows: Row[], view: View, tHash: number): Row[]; // lookalikes: hamming > tHash; class: that class
+export function counts(rows: Row[], tHash: number): {
+  lookalikes: number; all: number; classes: [string, number][]; // classes with ≥ 1 pair, sorted by name
+  moves: number; keptBack: number; stays: number;               // stays = check && !kept_back
 };
-export function rest(rows: Row[], tEmbed: number): { count: number; minPct: number; maxPct: number } | null; // pairs with cosine ≥ tEmbed, Math.round(cos*100)
+export function rest(rows: Row[], tHash: number): number; // pairs whose fingerprints match (hamming ≤ tHash)
 export function replaceGroup(rows: Row[], groupId: number, next: Row[]): Row[]; // swap result
 export function replaceRow(rows: Row[], next: Row): Row[];                      // set_stays result
 export function swapNote(before: Row[], after: Row[], groupId: number): string | null;
@@ -576,15 +619,18 @@ export function changeCount(original: Row[], current: Row[]): number;
   // kept_back rows + groups whose keeper differs from the original
 export function pairKey(r: Row): string;              // `${group_id}:${[keeper, rel_path].sort().join("|")}` (survives a swap)
 export function step(list: Row[], key: string | null, delta: 1 | -1): string | null; // next/prev key, clamped at the ends
-export function defaultView(rows: Row[], tEmbed: number): View; // least if it has any, else all
+export function defaultView(rows: Row[], tHash: number): View; // lookalikes if it has any, else all
 ```
 
-- [ ] **Step 1: Write the failing tests.** The fixture is 6 rows over 3 groups in 2 classes, with cosines 0.86, 0.93, 0.975, 0.99, 0.999 (Move), one Check row and one kept-back row (cosine 0.95), at tEmbed 0.97:
+- [ ] **Step 1: Write the failing tests.** The fixture is 8 rows over 3 groups in 2 classes, at tHash 4:
+  - six Move rows, with (cosine, Hamming) of (0.86, 3), (0.93, 2), (0.9714, 22), (0.975, 12), (0.99, 1) and (0.999, 0);
+  - one kept-back row at (0.972, 30);
+  - one Check row.
 
 ```ts
-expect(list(rows, {kind: "least"}, 0.97).map(r => r.cosine)).toEqual([0.86, 0.93, 0.95]); // kept-back stays listed
-expect(counts(rows, 0.97)).toMatchObject({ least: 3, all: 6, moves: 5, keptBack: 1, stays: 1 });
-expect(rest(rows, 0.97)).toEqual({ count: 3, minPct: 98, maxPct: 100 });
+expect(list(rows, {kind: "lookalikes"}, 4).map(r => r.cosine)).toEqual([0.9714, 0.972, 0.975]); // kept-back stays listed
+expect(counts(rows, 4)).toMatchObject({ lookalikes: 3, all: 7, moves: 6, keptBack: 1, stays: 1 });
+expect(rest(rows, 4)).toBe(4);
 // before: group 0 has 1 Move row; after (its swap result via replaceGroup): 3 Move rows
 expect(swapNote(before, after, 0)).toBe("2 more in this group now move");
 expect(swapNote(after, before, 0)).toBe("2 in this group now stay");
@@ -592,10 +638,10 @@ expect(changeCount(orig, orig)).toBe(0);
 expect(changeCount(orig, withOneKeptBackAndOneSwappedGroup)).toBe(2);
 expect(changeCount(orig, swappedThenSwappedBack)).toBe(0);
 expect(pairKey(swappedRow)).toBe(pairKey(originalRow));
-const least = list(rows, {kind: "least"}, 0.97), first = pairKey(least[0]);
-expect(step(least, first, -1)).toBe(first); expect(step(least, null, 1)).toBe(first);
-expect(step(least, first, 1)).toBe(pairKey(least[1]));
-expect(defaultView(onlyHighCosineRows, 0.97)).toEqual({ kind: "all" });
+const look = list(rows, {kind: "lookalikes"}, 4), first = pairKey(look[0]);
+expect(step(look, first, -1)).toBe(first); expect(step(look, null, 1)).toBe(first);
+expect(step(look, first, 1)).toBe(pairKey(look[1]));
+expect(defaultView(onlyFingerprintMatchRows, 4)).toEqual({ kind: "all" });
 ```
 
   The note's plural follows the count: "1 in this group now stays" and "2 in this group now stay".
@@ -621,11 +667,11 @@ Following the spec's §4 and the mockup's Review:
 - **Top bar:** ghost sm **Back**, the dataset name, then:
   - `${groups} groups · ${moves} to move`, plus ` · ${stays} stay` and its *i* when `stays > 0`. The text is the mockup's `t-stay` tooltip.
   - On the right, a sensitivity *i* ("Changing this regroups at once, without scanning again.") and a 252px `Segmented`.
-- **Sidebar** (`nav`, buttons with `aria-current`): "Least similar" and "All pairs" with counts, then "Classes" and one entry per class.
+- **Sidebar** (`nav`, buttons with `aria-current`): "Look-alikes" and "All pairs" with counts, then "Classes" and one entry per class.
 - **Queue** (`overflow: auto`, `container-type: inline-size`):
-  - a heading for the current view, with the Least similar *i* ("These N pairs matched on the photo's fingerprint but less on what's in it. Look at these first.");
+  - a heading for the current view. The Look-alikes heading has an *i*: "These look alike, but their pixels differ. Every mistake in your labelled pairs was in this list, so check from the top until mistakes stop showing up.";
   - the rows;
-  - in the Least similar view, the `rest` line: "N more pairs · A to B% similar · moved with the rest", with up to 5 thumbs and **Show them**, which switches to All pairs.
+  - in the Look-alikes view, when `rest > 0`, the line "N more pairs · matching pixels · moved with the rest", with up to 5 thumbs and **Show them**, which switches to All pairs.
 - **PairRow:** the keeper photo with a Keep tag and the other photo with a Move tag. A kept-back photo is greyed, tagged Stays, and its button reads **Move it**. The info shows `pct(cosine)` similar, the class, both file names, the swap note if any, and secondary sm **Keep both K** / **Swap S**.
   - Images use `loading="lazy"` and `decoding="async"`; the row has `content-visibility: auto; contain-intrinsic-size: auto 320px`.
   - The current row has the `cur` ring and is scrolled into view with `block: "nearest"`.
@@ -646,11 +692,11 @@ Following the spec's §4 and the mockup's Review:
 - **Empty state:** with no pairs at all, the queue shows "No duplicates found." and **New scan**, which goes to Setup. The sensitivity control stays, so Loose can be tried.
 
 - [ ] **Step 1: Build** the screen and its components.
-- [ ] **Step 2: Verify in the browser pane with the dev mock**, at 1024×700 (the container query puts the details under the photos) and 1440×900, light and dark:
+- [ ] **Step 2: Evidence** (see "Evidence steps", Task 8) on Review, Review with LargeView open, and the empty state, with the dev mock:
   - the keyboard alone: ↑/↓, K, S (the note appears, and S again restores it), Space, Esc;
-  - the tooltip of Least similar is not hidden under the top bar;
   - the counts change with K and S;
-  - a sensitivity change with an edit asks first.
+  - a sensitivity change with an edit asks first;
+  - at 1024×700 each photo is at least 200px wide, measured on `.ph`.
 
   Then run `npm run check -w ui` and `npm test -w ui`.
 - [ ] **Step 3: Commit** — `feat(ui): Review queue with keep both, swap and large view`
@@ -687,13 +733,14 @@ Behaviour, following the spec's §5 and the mockup's Done:
   - In any other state the window closes normally.
 
 - [ ] **Step 1: Build** it.
-- [ ] **Step 2: Verify in the real app** on a temp copy of a fixture folder with duplicates:
+- [ ] **Step 2: Evidence** (see "Evidence steps", Task 8) on these Done states: after a move, with skipped files, after a failed move, after an undo, plus the undo dialog and the close prompt. Use the dev mock.
+- [ ] **Step 3: Verify in the real app** on a temp copy of a fixture folder with duplicates:
   - Move, then Done shows the counts;
   - Open folder shows the duplicates;
   - Undo asks, restores, and is then disabled;
   - Scan again shows fresh counts;
   - edit a pair, then close the window: it asks, and "Keep editing" keeps it open.
-- [ ] **Step 3: Commit** — `feat(ui): Done screen, undo, and the close prompt`
+- [ ] **Step 4: Commit** — `feat(ui): Done screen, undo, and the close prompt`
 
 ---
 
@@ -702,11 +749,14 @@ Behaviour, following the spec's §5 and the mockup's Done:
 **Files:**
 - Create: `docs/app.md`, a run guide: prerequisites (Rust stable, Node 24+, the model at `models/dinov3-vits16.onnx` or `TAMPI_MODEL`), `npm ci`, `npm run tauri dev`, what each screen does, and how to undo later from the command line (`tampi-bench undo "<duplicates folder>"`).
 
-- [ ] **Step 1: Make a test copy and never touch the real dataset.**
-  - Copy `…\RiceLeafDiseaseBD\Original images\Blast` and the moved Blast duplicates in `…\Original images_duplicates\Blast` together into `%TEMP%\tampi-check\ds\Blast\`, so there are real duplicates.
+- [ ] **Step 1: Make a test copy at first-pass scale, and never touch the real dataset.**
+  - Copy `…\RiceLeafDiseaseBD\Original images` (7,715 files, 2.4 GB) into `D:\tampi-check\ds\`.
+  - Copy the class folders of `…\Original images_duplicates` (2,054 files, 0.65 GB, but not its `.tampi`) over the copy. That restores the 9,769-image dataset the first pass saw.
   - Rename one copied duplicate to `a b ü#%.jpg`.
+  - D: has about 276 GB free. Delete `D:\tampi-check` at the end; it is a copy.
 - [ ] **Step 2: The full path on Windows** — `npm run tauri dev`:
-  - open `%TEMP%\tampi-check\ds`, Scan, and check the Least similar pairs;
+  - open `D:\tampi-check\ds` and write down Setup's time estimate. Scan, timing it from Scan to Review;
+  - check the Look-alikes pairs. The count should be near the first pass's 1,180 of 1,759 moves;
   - Keep both one pair, Swap one pair (and check the note), then Move;
   - Done's counts should match the files in `ds_duplicates`, with the odd-named file moved and shown;
   - Undo, and the tree is back;
@@ -714,25 +764,37 @@ Behaviour, following the spec's §5 and the mockup's Done:
   - Do it once more using the keyboard only, from Home to Done.
   - Also check light and dark, a 1024×700 window, a sensitivity change after an edit, and the close prompt.
   - Confirm that nothing new appears inside `ds` (no `.tampi`).
-- [ ] **Step 3: macOS.** Give the owner the commands to run on the Mac:
+- [ ] **Step 3: Evidence in WebView2 and from data.** Drive the real window with computer use.
+  - On every screen, press Ctrl+Shift+E in light and dark, at 1440×900 and at the 1024×700 minimum. Copy the pass/fail numbers from `target/ui-evidence/*.json` into the WebView2 column of `docs/ui-evidence.md`.
+  - **Time estimate:** the measured scan time against Setup's estimate. It passes within ±30%; otherwise update the per-image rates in `format.ts` and their test from this measurement.
+  - **Thumbnails:** on Review, All pairs (about 1,759 pairs), run `tampiScrollTest()` in the console (right-click → Inspect in a debug build). If it fails (p95 > 33 ms, or an image blank for more than 1 s), stop and bring the owner the choice: move the thumbnail cache from M4 into this milestone, or accept it.
+  - **Scan again:** record the second scan's move count after the first Move, next to the CLI's 295.
+- [ ] **Step 4: macOS (WKWebView).** Give the owner the commands to run on the Mac:
   - `git pull`, `npm ci`;
   - the model export (`uv run scripts/export_onnx.py --out models/dinov3-vits16.onnx`);
   - `npm run tauri dev`.
 
-  Ask the owner to try the tooltips, Esc, the dialogs and the Review keyboard there.
-- [ ] **Step 4: Run every check**
+  Ask the owner to:
+  - press Ctrl+Shift+E on each screen, in light and dark, and send the files from `target/ui-evidence/`;
+  - press Tab through Setup and Review;
+  - try the tooltips, Esc, the dialogs and the Review keyboard;
+  - turn on System Settings → Accessibility → Display → Reduce motion and confirm nothing animates.
+
+  Fill in the WKWebView column from what they send. A failure there is fixed like any other.
+- [ ] **Step 5: Run every check**
 
 Run: `npm ci && npm run check -w ui && npm test -w ui && npm run build -w ui && cargo fmt --all --check && cargo clippy --all-targets -- -D warnings && cargo test --all-targets`
 Expected: all pass. CI is green on windows-latest and macos-latest.
 
-- [ ] **Step 5: Commit** — `docs: how to run the desktop app`
+- [ ] **Step 6: Commit** — `docs: how to run the desktop app; UI evidence from WebView2 and WKWebView`. `docs/ui-evidence.md` must be complete: every check in all three columns, and every data row filled.
 
 ---
 
 ## Decisions made in this plan (beyond the spec)
 
 - `classes(root)` from the spec's table becomes `open_dataset(root)`. It also returns the default destination and a thumbnail, remembers the folder, and opens the asset scope for it. The scope covers the dataset root, and recent roots for Home's thumbnails. The duplicates folder is left out, because no screen shows its images.
-- `review` takes a `Sensitivity`, not raw thresholds, and returns `t_embed`.
+- `review` takes a `Sensitivity`, not raw thresholds, and returns `t_hash`, which defines the look-alikes.
+- The evidence tooling is dev-only: `window.tampiEvidence()` and `tampiScrollTest()` in the page, and Ctrl+Shift+E writing results through a `#[cfg(debug_assertions)]` command. Neither ships in a release build.
 - Setup and Review each get a ghost **Back**. Without one, leaving Review needs a Move or closing the window. Back from Review asks the discard question, as the spec says.
 - Swap notes cover the other direction too, "N in this group now stay", so a swap never quietly stops files from moving.
 - Review with zero pairs is Review's empty state ("No duplicates found." + New scan), so the sensitivity can still be changed.
