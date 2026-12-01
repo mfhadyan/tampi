@@ -1,0 +1,151 @@
+//! Thin `#[tauri::command]` wrappers over [`Session`]. Every error reaches the UI as one plain line.
+
+use std::path::PathBuf;
+use std::sync::Arc;
+use std::sync::atomic::Ordering;
+
+use serde::{Deserialize, Serialize};
+use tampi_core::fsutil::join_rel;
+use tampi_core::keeper::KeepRule;
+use tampi_core::onnx::OnnxEncoder;
+use tampi_core::pipeline::{Mode, Phase, RunConfig, extract};
+use tampi_core::presets::Sensitivity;
+use tampi_core::{Error, Result};
+use tauri::ipc::Channel;
+use tauri::{AppHandle, Manager, State};
+
+use crate::model::model_path;
+use crate::review::RowView;
+use crate::session::{ApplyResult, ReviewData, Session, UndoResult, lock};
+
+type CmdResult<T> = std::result::Result<T, String>;
+
+fn plain<T>(r: Result<T>) -> CmdResult<T> {
+    r.map_err(|e| e.to_string())
+}
+
+/// Runs `f` on a blocking thread with the session, so the window never freezes.
+async fn blocking<T: Send + 'static>(
+    app: AppHandle,
+    f: impl FnOnce(&Session) -> Result<T> + Send + 'static,
+) -> CmdResult<T> {
+    tauri::async_runtime::spawn_blocking(move || f(&app.state::<Session>()))
+        .await
+        .map_err(|e| e.to_string())?
+        .map_err(|e| e.to_string())
+}
+
+#[derive(Debug, Deserialize)]
+pub struct ScanConfig {
+    pub root: String,
+    pub classes: Vec<String>,
+    pub mode: Mode,
+}
+
+#[derive(Debug, Serialize)]
+pub struct ScanProgress {
+    pub phase: Phase,
+    pub done: usize,
+    pub total: usize,
+    pub last: Option<String>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct ScanSummary {
+    pub images: usize,
+    pub skipped: usize,
+}
+
+#[derive(Debug, Serialize)]
+pub struct ModelStatus {
+    pub path: String,
+    pub found: bool,
+}
+
+#[tauri::command]
+pub async fn start_scan(
+    app: AppHandle,
+    config: ScanConfig,
+    on_progress: Channel<ScanProgress>,
+) -> CmdResult<ScanSummary> {
+    blocking(app, move |s| {
+        let _guard = s.begin_scan()?;
+        let root =
+            std::path::absolute(&config.root).map_err(|source| Error::Io { path: config.root.into(), source })?;
+        let mut encoder = OnnxEncoder::new(&model_path(), config.mode.intra_threads())?;
+        let run = RunConfig {
+            root: root.clone(),
+            classes: Some(config.classes),
+            thresholds: Sensitivity::default().thresholds(),
+            cross_class: false,
+            mode: config.mode,
+        };
+        let report_progress = |p: tampi_core::pipeline::Progress| {
+            let last = p.last.map(|rel| join_rel(&root, &rel).to_string_lossy().into_owned());
+            let _ = on_progress.send(ScanProgress { phase: p.phase, done: p.done, total: p.total, last });
+        };
+        let extracted = extract(&run, &mut encoder, &report_progress, &s.cancel, &s.pause)?;
+        let summary = ScanSummary { images: extracted.images.len(), skipped: extracted.skipped.len() };
+        *lock(&s.extracted) = Some(Arc::new(extracted));
+        // A new scan makes the old plan meaningless.
+        *lock(&s.review) = None;
+        Ok(summary)
+    })
+    .await
+}
+
+#[tauri::command]
+pub fn pause_scan(s: State<Session>) {
+    s.pause.store(true, Ordering::SeqCst);
+}
+
+#[tauri::command]
+pub fn resume_scan(s: State<Session>) {
+    s.pause.store(false, Ordering::SeqCst);
+}
+
+#[tauri::command]
+pub fn cancel_scan(s: State<Session>) {
+    s.cancel.store(true, Ordering::SeqCst);
+    // A paused scan only sees the cancel once it runs again.
+    s.pause.store(false, Ordering::SeqCst);
+}
+
+#[tauri::command]
+pub async fn review(app: AppHandle, sensitivity: Sensitivity, keep: KeepRule, dest: String) -> CmdResult<ReviewData> {
+    blocking(app, move |s| s.review(sensitivity, keep, &PathBuf::from(dest))).await
+}
+
+#[tauri::command]
+pub fn set_stays(s: State<Session>, rel_path: String, on: bool) -> CmdResult<RowView> {
+    let mut guard = lock(&s.review);
+    let review = guard.as_mut().ok_or("no review is open")?;
+    plain(review.set_stays(&rel_path, on))
+}
+
+#[tauri::command]
+pub fn swap(s: State<Session>, group_id: usize, new_keeper: String) -> CmdResult<Vec<RowView>> {
+    let mut guard = lock(&s.review);
+    let review = guard.as_mut().ok_or("no review is open")?;
+    plain(review.swap(group_id, &new_keeper))
+}
+
+#[tauri::command]
+pub async fn apply(app: AppHandle) -> CmdResult<ApplyResult> {
+    blocking(app, |s| {
+        let total = lock(&s.extracted).as_ref().map_or(0, |e| e.classes.iter().map(|c| c.image_count).sum());
+        Session::apply_plan(s.take_plan()?, total)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn undo(app: AppHandle, dest: String) -> CmdResult<UndoResult> {
+    blocking(app, move |_| Session::undo_dest(&PathBuf::from(dest))).await
+}
+
+#[tauri::command]
+pub fn model() -> ModelStatus {
+    let path = model_path();
+    ModelStatus { found: path.is_file(), path: path.to_string_lossy().into_owned() }
+}
