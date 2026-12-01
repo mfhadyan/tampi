@@ -65,8 +65,14 @@ pub fn extract(
     eprintln!("model {} ({})", model.display(), encoder.model_id());
     let printer = ProgressPrinter::new();
     let started = std::time::Instant::now();
-    let features =
-        extract_features(&data.scan.images, &mut encoder, mode, &|p| printer.on_progress(p), &AtomicBool::new(false))?;
+    let features = extract_features(
+        &data.scan.images,
+        &mut encoder,
+        mode,
+        &|p| printer.on_progress(p),
+        &AtomicBool::new(false),
+        &AtomicBool::new(false),
+    )?;
     Ok((encoder.model_id().to_string(), features, started.elapsed().as_secs_f64()))
 }
 
