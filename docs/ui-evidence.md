@@ -7,7 +7,7 @@ How to run (Tasks 9, 10, 12 and 13 repeat it on their screens):
 1. `npm run dev -w ui`, open `http://localhost:5173/?screen=<name>` in the browser pane (the dev mock answers every command).
 2. At 1440x900 and 1024x700, light and dark, run `await tampiEvidence()`. Every check must pass.
 3. Press real Tab keys through the screen and read `tampiEvidence.focused()` at each stop.
-4. Record the numbers here in the Chromium column. WebView2 and WKWebView are filled in Task 14, in the real app (`Ctrl+Shift+E` writes `target/ui-evidence/<screen>-<scheme>-<w>x<h>-<engine>.json` in a debug build).
+4. Record the numbers here in the Chromium column. WebView2 and WKWebView come from the real app (`Ctrl+Shift+E` writes `target/ui-evidence/<screen>-<scheme>-<w>x<h>-<engine>.json` in a debug build). Task 14 drove the WebView2 window through the Chrome DevTools Protocol (`scripts/webview2-cdp.mjs`). The WKWebView column waits for the owner's Mac run (`docs/app.md`, "The macOS check").
 5. A failing check is fixed. If the fix changes the approved look, it is listed under "Changed by measurement".
 
 Numbers only. No screenshots of real photos are committed.
@@ -20,15 +20,17 @@ Chromium: the browser pane (Chrome 156, device pixel ratio 1.25). Each cell is t
 
 | Check | Chromium (pane) | WebView2 | WKWebView |
 |---|---|---|---|
-| segments (equal segment widths, within 1px) | pass x4 [2 fieldsets] | Task 14 | Task 14 |
-| controls (four `.field` controls: same left edge, 264 +/- 1px) | pass x4 [4 fields] | Task 14 | Task 14 |
-| nowrap (labels, buttons, tags, headings on one line) | pass x4 [26 elements] | Task 14 | Task 14 |
-| sizes (targets >= 30px, buttons and selects >= 36px) | pass x4 (buttons 36px, info 30px, segments 30px) [25 elements] | Task 14 | Task 14 |
-| contrast-text (>= 4.5:1, 3:1 large) | pass x4 (lowest 4.72 light, 6.68 dark) [42-43 text elements, colours read through alpha, oklab, lab and display-p3] | Task 14 | Task 14 |
-| contrast-edges (control borders >= 3:1) | pass x4 (3.28 light, 4.38 dark) [17 elements] | Task 14 | Task 14 |
-| tooltips (hover, focus, Esc, in view, not covered, hoverable; 12 tips) | pass x4 [12 tips; also 9 gap points each] | Task 14 | Task 14 |
-| motion (reduced-motion rule) | pass x4 [1 rule] | Task 14 | Task 14 |
-| layout (no horizontal scroll) | pass x4 [1 page] | Task 14 | Task 14 |
+| segments (equal segment widths, within 1px) | pass x4 [2 fieldsets] | pass x4 [2] | owner run pending |
+| controls (four `.field` controls: same left edge, 264 +/- 1px) | pass x4 [4 fields] | pass x4 [4] | owner run pending |
+| nowrap (labels, buttons, tags, headings on one line) | pass x4 [26 elements] | pass x4 [26] | owner run pending |
+| sizes (targets >= 30px, buttons and selects >= 36px) | pass x4 (buttons 36px, info 30px, segments 30px) [25 elements] | pass x4 [25] | owner run pending |
+| contrast-text (>= 4.5:1, 3:1 large) | pass x4 (lowest 4.72 light, 6.68 dark) [42-43 text elements, colours read through alpha, oklab, lab and display-p3] | pass x4 [42] | owner run pending |
+| contrast-edges (control borders >= 3:1) | pass x4 (3.28 light, 4.38 dark) [17 elements] | pass x4 [17] | owner run pending |
+| tooltips (hover, focus, Esc, in view, not covered, hoverable; 12 tips) | pass x4 [12 tips; also 9 gap points each] | pass x4 [12 tips] | owner run pending |
+| motion (reduced-motion rule) | pass x4 [1 rule] | pass x4 [1] | owner run pending |
+| layout (no horizontal scroll) | pass x4 [1 page] | pass x4 [1] | owner run pending |
+
+WebView2: `?screen=kit` loaded in the real app's window (Task 14, set up as described there), focus emulated so the tooltips' focus events were native.
 
 Tab walk (real key presses, 1440x900 dark and light): 19 stops. Info buttons (11), both segmented groups (2, outline drawn on the label), the select, the three buttons, the bottom Info, then wrap. Every stop has a solid outline of 3 device pixels (`2.4px` at device pixel ratio 1.25, which is 3px floored to whole device pixels); every open tip lay inside the window.
 
@@ -50,11 +52,11 @@ One table per screen, filled in by Tasks 9, 10, 12 and 13 with the same nine che
 
 | Screen | Checks | Chromium | WebView2 | WKWebView |
 |---|---|---|---|---|
-| Home | all nine | Task 9 (below) | Task 14 | Task 14 |
-| Setup | all nine | Task 9 (below) | Task 14 | Task 14 |
-| Scanning | all nine | Task 10 (below) | Task 14 | Task 14 |
-| Review | all nine, `.ph` >= 200px | Task 12 (below) | Task 14 | Task 14 |
-| Done | all nine | Task 13 (below) | Task 14 | Task 14 |
+| Home | all nine | Task 9 (below) | pass x4, 2 states (Task 14, below) | owner run pending |
+| Setup | all nine | Task 9 (below) | pass x4 (Task 14, below) | owner run pending |
+| Scanning | all nine | Task 10 (below) | pass x4, 3 states; Comparing in 3 of 4 runs (Task 14, below) | owner run pending |
+| Review | all nine, `.ph` >= 200px | Task 12 (below) | pass x4, 5 states; the scroll test fails at 1280x800 (Task 14, below) | owner run pending |
+| Done | all nine | Task 13 (below) | pass x4, 3 real states and 3 mock states (Task 14, below) | owner run pending |
 
 ### Home and Setup (Task 9)
 
@@ -177,6 +179,102 @@ Tab walk (real key presses, 1440x900 light, 300 skipped): the skipped list (a sc
 
 `npm run tauri dev` launched the app (compile, then `tampi-app.exe` running for about 60 s) with no panic. The real-window run (Move, Open folder, Undo, closing the window) is Task 14.
 
+### WebView2, the real app (Task 14)
+
+**How.** The app as `npm run tauri dev`, WebView2 158.0.4370.45 (Chromium 158), Windows 10, device pixel ratio 1.25. The data is a copy of the owner's dataset at first-pass size: 9,769 images in six classes (`Original images` with the 2,054 moved files put back). One copied duplicate was renamed `a b ü#%.jpg`. `scripts/webview2-cdp.mjs` drove the window through the Chrome DevTools Protocol:
+- clicks and keys are trusted input events (`Input.dispatchMouseEvent`, `Input.dispatchKeyEvent`);
+- 1440x900 and 1024x700 are emulated viewports, and light and dark are the emulated `prefers-color-scheme`;
+- the scans ran in the release build (`npm run tauri dev -- --release`), because the debug build reads images about five times slower (see Data).
+
+The window did not always hold the system focus. From Review on, the runs enable focus emulation, so focus events are native to the page and no result carries the "dispatched" note. `Ctrl+Shift+E`, pressed once as a key event on Home, wrote `target/ui-evidence/home-dark-1280x800-webview2.json`.
+
+Every cell is pass x4 and every run had `ok: true`. `[n]` is how many elements the check measured, the same in all four runs. `n/a` is a check with nothing to measure there.
+
+| Check | Home, no recent | Home, 1 recent | Setup | Scanning | Paused | Cancel dialog | Comparing |
+|---|---|---|---|---|---|---|---|
+| segments | n/a | n/a | pass x4 [2] | n/a | n/a | n/a | n/a |
+| controls | n/a | n/a | pass x4 [4] | n/a | n/a | n/a | n/a |
+| nowrap | pass x4 [2] | pass x4 [3] | pass x4 [15] | pass x4 [6] | pass x4 [6] | pass x4 [8] | pass x3 [5] |
+| sizes | pass x4 [2] | pass x4 [3] | pass x4 [26] | pass x4 [4] | pass x4 [4] | pass x4 [8] | pass x3 [4] |
+| contrast-text | pass x4 [4] | pass x4 [6] | pass x4 [37] | pass x4 [7] | pass x4 [7] | pass x4 [11] | pass x3 [4] |
+| contrast-edges | pass x4 [1] | pass x4 [1] | pass x4 [10] | pass x4 [1] | pass x4 [1] | pass x4 [2] | pass x3 [1] |
+| tooltips | n/a | n/a | pass x4 [5 tips] | n/a | n/a | n/a | n/a |
+| motion | pass x4 [1] | pass x4 [1] | pass x4 [1] | pass x4 [1] | pass x4 [1] | pass x4 [1] | pass x3 [1] |
+| layout | pass x4 [1] | pass x4 [1] | pass x4 [1] | pass x4 [1] | pass x4 [1] | pass x4 [1] | pass x3 [1] |
+
+Scanning, Paused and the Cancel dialog were measured during a debug-build scan; the page is the same in both builds. Comparing lasts about 1.5 s on this dataset (826.1 s to 827.5 s into the scan). The four runs take longer than that, so it was caught in 3 of them: 1440x900 light and dark, and 1024x700 light. The 1024x700 dark run started after Review had opened and measured Review while its 1,180 rows were first rendering. In that run the three tips did not open on focus. On the settled Review all three pass in every run (table below). The Home recent's thumbnail loaded (`naturalWidth` 1024). The Scanning strip showed 7 of 7 images loaded.
+
+Review on the real list (1,180 look-alikes, so 1,180 rows and 2,360 `.ph`):
+
+| Check | Review | After Keep both and Swap | Discard dialog | LargeView open | Close prompt |
+|---|---|---|---|---|---|
+| segments | pass x4 [1] | pass x4 [1] | pass x4 [1] | pass x4 [1] | pass x4 [1] |
+| controls | n/a | n/a | n/a | n/a | n/a |
+| nowrap | pass x4 [4,735] | pass x4 [4,735] | pass x4 [4,737] | pass x4 [4,738] | pass x4 [4,737] |
+| sizes | pass x4 [2,378] | pass x4 [2,378] | pass x4 [2,382] | pass x4 [2,380] | pass x4 [2,382] |
+| contrast-text | pass x4 [10,661] | pass x4 [10,663] | pass x4 [10,667] | pass x4 [10,670] | pass x4 [10,667] |
+| contrast-edges | pass x4 [2,366] | pass x4 [2,366] | pass x4 [2,367] | pass x4 [2,367] | pass x4 [2,367] |
+| tooltips | pass x4 [3 tips] | pass x4 [3 tips] | n/a (modal) | n/a (modal) | n/a (modal) |
+| motion | pass x4 [1] | pass x4 [1] | pass x4 [1] | pass x4 [1] | pass x4 [1] |
+| layout (every `.ph` >= 200px) | pass x4 [2,361] | pass x4 [2,361] | pass x4 [2,361] | pass x4 [2,361] | pass x4 [2,361] |
+
+Done on the real move:
+
+| Check | After the move | Undo dialog open | After Undo |
+|---|---|---|---|
+| nowrap | pass x4 [4] | pass x4 [6] | pass x4 [4] |
+| sizes | pass x4 [6] | pass x4 [10] | pass x4 [6] |
+| contrast-text | pass x4 [5] | pass x4 [6] | pass x4 [4] |
+| contrast-edges | pass x4 [1] | pass x4 [2] | pass x4 [1] |
+| motion | pass x4 [1] | pass x4 [1] | pass x4 [1] |
+| layout | pass x4 [1] | pass x4 [1] | pass x4 [1] |
+
+Done's other states cannot be made on purpose with real files. `?screen=done&state=…` renders them from the dev mock's data without any command, so they were measured in the real WebView2 too. Every cell is pass x4 and `ok: true`. With 300 skipped files: nowrap 5, sizes 6, contrast-text 606, contrast-edges 1. After a failed move: 3, 4, 4, 1. With a warning: 4, 6, 6, 1. motion and layout passed in all three.
+
+**Tab walks** (real Tab presses). Every stop listed had a solid 2.4px outline (3 device pixels), and every *i* opened its tip inside the window.
+- Setup (1440x900 dark): 19 stops, the same as Chromium. Then focus leaves the page.
+- Scanning (paused): Cancel, Resume, then the page.
+- Review (1440x900 light), the first 30 stops: Back, the stay *i*, the sensitivity *i*, the radio group (on the checked label), the 8 sidebar entries, the Look-alikes *i*, then Keep both and Swap down the rows.
+- Done: Scan again, Open folder, Undo, then the page.
+
+**The path with the mouse** (real clicks, 1440x900 light):
+- Home: the recent folder opens Setup. Setup reads "9,769 images · about 14 min" for Fast, and "about 23 min" for Background.
+- Scan: 13.8 min to Review (see Data).
+- Review: 831 groups · 1,759 to move · 825 stay; Look-alikes 1,180; All pairs 1,759. That matches the first CLI pass exactly.
+- The renamed file is a matching-pixel pair (cosine 0.99999964, Hamming 0). On All pairs its row showed both images loaded (`naturalWidth` 1024). Its URL is `…%5Ca%20b%20%C3%BC%23%25.jpg`.
+- Keep both on the first look-alike: 1,758 to move, "1 kept back", and the photo shows Stays.
+- Swap on a Leaf smut pair whose group had a Check row: the note reads "2 in this group now stay". Then 1,756 to move · 827 stay.
+- Strict with those 2 edits asks "Discard 2 changes?" with focus on Keep editing. Esc puts the radio back on Balanced and keeps both edits.
+- A click on a row, then Space: LargeView for that pair, focus on Close (solid ring), both images loaded, `object-fit: contain`. The down arrow does nothing while it is open; Esc closes it.
+- The close prompt (`tampiClose()`, the same handler as the window's close event) asks "Discard 2 changes?". Keep editing has a solid ring; Esc keeps the edits.
+- Move 1,756 files: Done in 8.2 s, "1,756 files moved · to D:\tampi-check\ds_duplicates · 8,013 images left".
+  - On disk, `ds_duplicates` held 1,756 files and `ds` held 8,013.
+  - The renamed file was in `ds_duplicates\Sheath blight`.
+  - The kept-back photo and the swapped-in keeper stayed in `ds`.
+  - The log and plan are in `ds_duplicates\.tampi`. Nothing new appeared in `ds`: no `.tampi` and no hidden file.
+- Undo asks "Put back 1,756 files?". It restored 1,756 in 1.0 s; then Scan again is primary and Undo is disabled.
+  - The tree was identical to the copy before the scan: all 9,769 paths and sizes, the renamed file included.
+  - `ds_duplicates` then held only its `.tampi` (the log, now `.undone.csv`, and the plan).
+
+A dialog opened by a click (Cancel on Scanning, Strict on Review, Undo on Done) focuses its safe button without a ring, because the focus came from a pointer. The first key shows the ring: Tab to Stop on the Cancel dialog drew it.
+
+The protocol cannot drive four things: the native folder picker, dropping a folder from Explorer, Explorer opening from Open folder, and the window's own close button. They are the manual checks in `docs/app.md`, still to be done by hand.
+
+**The path with the keyboard only** (trusted key events, no clicks):
+- Done after the undo: Tab, Enter on Scan again; Setup.
+- Setup: Tab to Back, Enter; Home.
+- Home: Tab twice (Open folder, then the recent), Enter; Setup.
+- Setup: Tab to the Mode group, the right arrow picks Background ("about 23 min"); Tab to Scan, Enter; Scanning.
+- A first try was stopped from the keyboard: Tab to Cancel, Enter. That asked "Stop scanning?" with focus on Keep scanning; Tab to Stop, Enter; back to Setup.
+- Review: the same counts as the mouse run (1,759 to move, 1,180 look-alikes).
+  - Tab to All pairs, Enter: 276 ms to the next frame (1,759 rows, 3,518 images). The narrowest `.ph` is 464.6px at 1440x900, as in Chromium. Shift+Tab to Look-alikes, Enter.
+  - Down, down, up moves the ring one pair at a time, and the ring row stays in view.
+  - K: 1,758 to move and "1 kept back". K again: 1,759.
+  - S: "2 in this group now stay", 1,757 to move · 827 stay, Look-alikes 1,178. S again: 1,759 · 825, and the note reads "2 more in this group now move".
+  - Space: LargeView for the ringed pair, focus on Close with a solid ring. The down arrow does nothing while it is open. Tab from Close leaves the page, as Tab from the last control does on every screen in WebView2; nothing behind the dialog takes focus. Esc closes it.
+  - Shift+Tab once reaches Move 1,759 files (solid ring). Enter: Done in 8.1 s, "1,759 files moved · 8,010 images left". That is the CLI's first pass exactly: 1,759 moved, 8,010 left.
+- Done: Tab, Enter on Scan again; Setup. The left arrow on Mode picks Fast ("8,010 images · about 11 min"); Tab to Scan, Enter. This second pass is under Data.
+
 ## Data
 
 The measurements the design rests on (design, "Evidence", 2026-12-01).
@@ -199,13 +297,25 @@ The measurements the design rests on (design, "Evidence", 2026-12-01).
 | Highest Hamming first | 19 | 29 |
 | Random (expected) | 76 | 31 |
 
-To fill in Task 14, on the real app and the owner's data:
+Measured in Task 14, in the real app on a copy of the owner's data (9,769 images, WebView2, the laptop in `docs/benchmarks.md`):
 
 | Measurement | Rule | Result |
 |---|---|---|
-| Setup time estimate vs. actual scan time (fast and background) | the estimate beside real scan times | Task 14 |
-| Scroll test on a first-pass-sized list (about 1,759 pairs): p95 frame time, longest blank image | p95 <= 33 ms, blank <= 1,000 ms | Task 14 |
-| Scan again as Done's primary action (the second pass) | a second pass finds more | Task 14 |
+| Setup time estimate vs. actual scan time (fast and background) | the estimate beside real scan times, within ±30% | **Pass.** Fast: Setup said "about 14 min" (0.08 s an image, 782 s); Scan to Review took 827.5 s, 13.8 min (+6%). Background: Setup said "about 23 min" (0.14 s an image, 1,368 s); it took 1,551.9 s, 25.9 min (+13%). Both in the release build; the rates in `format.ts` stay. A repeat Fast run while other programs kept about 5 of the 8 cores busy took 1,553 s (+99%). The debug build (`npm run tauri dev`) read 2.4 images a second: 0.42 s an image, about 68 min for this dataset. |
+| Scroll test on a first-pass-sized list (about 1,759 pairs): p95 frame time, longest blank image | p95 <= 33 ms, blank <= 1,000 ms | **Fails at the default window size; the owner decides.** See the table below. |
+| Scan again as Done's primary action (the second pass) | a second pass finds more | **Pass.** After the keyboard run moved 1,759 files, Scan again on the 8,010 left found 147 groups · **295 to move** · 186 stay, with 204 look-alikes. The CLI's second pass also found 147 groups and moved 295. It took 609.0 s against "about 11 min" (641 s, −5%). |
+
+Scroll test (`tampiScrollTest()` on All pairs: 1,759 pairs, 3,518 real photos, 2,000 px/s, dark; WebView2 window visible). As built, rows have `content-visibility: auto`. "Off" adds `.row{content-visibility:visible}` first; rendering every row then cost 60-77 ms once.
+
+| Rows | Viewport | Frames | p50 | p95 | Longest blank | Other load | Result |
+|---|---|---|---|---|---|---|---|
+| as built | 1280x800, the real window | 23,171 | 16.6 ms | 35.4 ms | 90 ms | not measured | fail |
+| as built | 1280x800, emulated | 20,571 | 16.6 ms | 35.1 ms | 89 ms | 2.4 of 8 cores busy | fail |
+| as built | 1536x802, the window maximised | 28,787 | 16.6 ms | 24.8 ms | 34 ms | 2.2 of 8 | pass |
+| off | 1280x800, emulated | 21,947 | 16.7 ms | 19.6 ms | 50 ms | 2.1 of 8 | pass |
+| off | 1536x802, the window maximised | 28,883 | 16.7 ms | 19.3 ms | 39 ms | 2.1 of 8 | pass |
+
+Every run scrolled to the bottom: 852,821 px at 1280x800 and 956,629 px at 1536x802, or 731,478 px under emulation. Images never stayed blank for long: the worst was 90 ms against a limit of 1,000 ms. What fails is p95 at the default size with `content-visibility: auto`. As in the Chromium pane (Task 12), that property costs more per frame than it saves here. With it off, both sizes pass with room to spare. The design gives the owner two options: the thumbnail cache from M4, or accepting it. The numbers add a third: drop `content-visibility` from `.row`. This task built none of them.
 
 ## Changed by measurement
 
