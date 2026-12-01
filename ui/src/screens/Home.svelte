@@ -5,7 +5,7 @@
   import { forget, imageUrl, model, openDataset, recent, type Dataset, type ModelStatus, type Recent } from '../lib/api'
   import { count } from '../lib/format'
 
-  let { onopen }: { onopen: (d: Dataset) => void } = $props()
+  let { onopen, ready = $bindable(false) }: { onopen: (d: Dataset) => void; ready?: boolean } = $props()
 
   let status = $state<ModelStatus | null>(null)
   let recents = $state<Recent[]>([])
@@ -14,6 +14,7 @@
   const blocked = $derived(status !== null && !status.found)
 
   async function openRoot(root: string) {
+    if (blocked) return
     error = ''
     try {
       onopen(await openDataset(root))
@@ -23,8 +24,12 @@
   }
 
   async function choose() {
-    const picked = await open({ directory: true })
-    if (typeof picked === 'string') await openRoot(picked)
+    try {
+      const picked = await open({ directory: true })
+      if (typeof picked === 'string') await openRoot(picked)
+    } catch (e) {
+      error = String(e)
+    }
   }
 
   async function remove(root: string) {
@@ -36,8 +41,10 @@
   }
 
   onMount(() => {
-    model().then((m) => (status = m), (e) => (error = String(e)))
-    recent().then((r) => (recents = r), (e) => (error = String(e)))
+    Promise.allSettled([
+      model().then((m) => (status = m), (e) => (error = String(e))),
+      recent().then((r) => (recents = r), (e) => (error = String(e))),
+    ]).then(() => (ready = true))
     let off: (() => void) | undefined
     let gone = false
     // Outside the real app (the dev browser) there is no webview to drag onto.
@@ -74,7 +81,7 @@
     <p class="h3">Recent</p>
     {#each recents as r (r.root)}
       <div class="rwrap">
-        <button type="button" class="recent" disabled={r.missing} onclick={() => openRoot(r.root)}>
+        <button type="button" class="recent" disabled={r.missing || blocked} onclick={() => openRoot(r.root)}>
           {#if r.thumb}<img src={imageUrl(r.thumb)} alt="" />{:else}<span class="nothumb"></span>{/if}
           <span class="rtext">
             <span class="t">{r.name}</span>

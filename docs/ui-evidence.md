@@ -74,6 +74,9 @@ One table per screen, filled in by Tasks 9, 10, 12 and 13 with the same nine che
 
 Disabled controls (Open folder without a model, Scan with 0 images, the Missing recent) are exempt from `contrast-text` by the check's design (WCAG 1.4.3 exempts inactive components). The Home drop-over state (`.drop.over`, accent border on `--accent-soft`) also passed all checks, run by adding the class by hand.
 
+Fix round 1 (2026-12-01): Home now reports `data-ready` only after `model()` and `recent()` settle, and every Home run waited for it (2 recents measured). Re-run in the four runs, all pass x4 and `ok: true`: Home (nowrap 4, sizes 4, contrast-text 8, contrast-edges 1), Home with no model (both recents disabled; nowrap 4, sizes 4, contrast-text 4, contrast-edges 1), Setup (unchanged: 15, 26, 37, 10, tooltips 5), and a new state `?screen=setup&state=footererr` (one-line error in the Setup footer; nowrap 15, sizes 26, contrast-text 38, contrast-edges 10, tooltips 5).
+
+
 Tab walk, Setup (real key presses, 1440x900 dark): 19 stops, every one solid 2.4px (3 device pixels at ratio 1.25): Classes info, Select all, None, six class checkboxes, then Sensitivity info, its radio group (outline on the checked label), Keep info, the select, Mode info, its radio group, Move to info, Change, then Back and Scan. Home, missing-recent state (1440x900 light): Open folder, the two live recents (the Missing one is disabled and skipped), Remove: 4 stops, all solid 2.4px.
 
 Arrow keys on the radio groups (real key presses): Sensitivity Balanced -> Right -> Loose, Left twice -> Strict; Mode Fast -> Right -> Background (the hint's estimate changes from about 11 min to about 19 min), Left -> Fast.

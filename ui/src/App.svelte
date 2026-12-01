@@ -2,6 +2,7 @@
   import type { ApplyResult, Dataset, Settings } from './lib/api'
   import Home from './screens/Home.svelte'
   import Setup from './screens/Setup.svelte'
+  import { resetFor } from './lib/setup'
 
   type Screen = 'home' | 'setup' | 'scanning' | 'review' | 'done'
 
@@ -10,13 +11,16 @@
   let dataset = $state<Dataset | null>(null)
   let settings = $state<Settings>({ classes: [], sensitivity: 'balanced', keep: 'resolution', mode: 'fast', dest: '' })
   let result = $state<ApplyResult | null>(null)
+  let homeReady = $state(false)
+  // One plain line for the Setup footer; later screens hand a scan or review error back through it.
+  let error = $state('')
   let Kit = $state<typeof import('./dev/Kit.svelte').default | null>(null)
 
   // A new dataset resets what depended on the old one; sensitivity, keep and mode stay.
   function opened(d: Dataset) {
     dataset = d
-    settings.classes = d.classes.map((c) => c.name)
-    settings.dest = d.default_dest ?? ''
+    settings = resetFor(settings, d)
+    error = ''
     screen = 'setup'
   }
 
@@ -27,6 +31,7 @@
     else if (q)
       import('./lib/dev-mock').then((m) => {
         ;[dataset, settings, result, screen] = [m.dataset, m.settings, m.result, q as Screen]
+        if (new URLSearchParams(location.search).get('state') === 'footererr') error = 'Could not start the scan: the model failed to load.'
       })
   }
 </script>
@@ -34,11 +39,11 @@
 {#if Kit}
   <Kit />
 {:else}
-  <main class="body" data-screen={screen} data-ready={screen === 'home' || (dataset && result) ? '' : undefined}>
+  <main class="body" data-screen={screen} data-ready={(screen === 'home' ? homeReady : dataset && result) ? '' : undefined}>
     {#if screen === 'home'}
-      <Home onopen={opened} />
+      <Home onopen={opened} bind:ready={homeReady} />
     {:else if screen === 'setup' && dataset}
-      <Setup {dataset} bind:settings onback={() => (screen = 'home')} onscan={() => (screen = 'scanning')} />
+      <Setup {dataset} bind:settings {error} onback={() => (screen = 'home')} onscan={() => (screen = 'scanning')} />
     {/if}
   </main>
 {/if}

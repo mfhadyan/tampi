@@ -6,16 +6,16 @@
   import Info from '../components/Info.svelte'
   import Segmented from '../components/Segmented.svelte'
 
-  let { dataset, settings = $bindable(), onback, onscan }: { dataset: Dataset; settings: Settings; onback: () => void; onscan: () => void } = $props()
+  let { dataset, settings = $bindable(), error = '', onback, onscan }: { dataset: Dataset; settings: Settings; error?: string; onback: () => void; onscan: () => void } = $props()
 
   let destError = $state('')
   const images = $derived(selectedImages(dataset.classes, settings.classes))
   const canScan = $derived(images > 0 && settings.dest !== '')
 
   async function change() {
-    const picked = await open({ directory: true, defaultPath: dataset.parent })
-    if (typeof picked !== 'string') return
     try {
+      const picked = await open({ directory: true, defaultPath: dataset.parent })
+      if (typeof picked !== 'string') return
       await checkDest(dataset.root, picked)
       settings.dest = picked
       destError = ''
@@ -73,7 +73,7 @@
 </div>
 <div class="foot">
   <button type="button" class="btn ghost" onclick={onback}>Back</button>
-  <span class="grow"></span>
+  <span class="grow err" role="alert">{error}</span>
   <span class="hint num">{count(images)} images · {estimate(images, settings.mode)}</span>
   <button type="button" class="btn primary" disabled={!canScan} onclick={onscan}>Scan</button>
 </div>
