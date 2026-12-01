@@ -41,6 +41,7 @@
   }
 
   onMount(() => {
+    ready = false // Back from Setup remounts Home with the bound flag still true
     Promise.allSettled([
       model().then((m) => (status = m), (e) => (error = String(e))),
       recent().then((r) => (recents = r), (e) => (error = String(e))),
