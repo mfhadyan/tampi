@@ -52,8 +52,8 @@ One table per screen, filled in by Tasks 9, 10, 12 and 13 with the same nine che
 |---|---|---|---|---|
 | Home | all nine | Task 9 (below) | Task 14 | Task 14 |
 | Setup | all nine | Task 9 (below) | Task 14 | Task 14 |
-| Scanning | all nine | Task 12 | Task 14 | Task 14 |
-| Review | all nine, `.ph` >= 200px | Task 12 | Task 14 | Task 14 |
+| Scanning | all nine | Task 10 (below) | Task 14 | Task 14 |
+| Review | all nine, `.ph` >= 200px | Task 12 (below) | Task 14 | Task 14 |
 | Done | all nine | Task 13 | Task 14 | Task 14 |
 
 ### Home and Setup (Task 9)
@@ -104,6 +104,47 @@ Fix round 1 (2026-12-01): the numbers above first ran with a strip of unloaded i
 
 Tab walk (real key presses, 1440x900 dark): Cancel, Pause (2 stops, then focus leaves the page), both solid 2.4px (3 device pixels). With the Cancel dialog open (after more than 10 s): focus starts on Keep scanning (the safe choice), Tab goes to Stop, both solid 2.4px; Esc keeps scanning and focus returns to Cancel.
 
+### Review (Task 12)
+
+`?screen=review` (6 look-alikes, 6 matching-pixel pairs, 3 Check rows; group 1 holds two of the Check rows, so a Swap there makes them move), `?screen=review&state=empty` (no pairs at Balanced or Strict; Loose brings them in), `?screen=review&state=large` (1,759 generated pairs, a third of them look-alikes, flat placeholder images), `?screen=review&state=applyerr` (Move fails). Chromium (browser pane, Chrome 156, device pixel ratio 1.25), each state in the four runs 1440x900 and 1024x700, light and dark, every run with document focus (tooltips natively focused). Every cell is pass x4 and every run had `ok: true`; `[n]` is how many elements were measured.
+
+| Check | Review | LargeView open | Discard dialog open | Empty |
+|---|---|---|---|---|
+| segments | pass x4 [1] | pass x4 [1] | pass x4 [1] | pass x4 [1] |
+| controls | n/a | n/a | n/a | n/a |
+| nowrap | pass x4 [38] | pass x4 [41] | pass x4 [40] | pass x4 [8] |
+| sizes | pass x4 [29] | pass x4 [31] | pass x4 [33] | pass x4 [11] |
+| contrast-text | pass x4 [93] | pass x4 [100] | pass x4 [98] | pass x4 [23] |
+| contrast-edges (incl. `.rest`) | pass x4 [18] | pass x4 [19] | pass x4 [19] | pass x4 [3] |
+| tooltips | pass x4 [3 tips] | n/a (page behind the modal is inert) | n/a (same) | pass x4 [1 tip] |
+| motion | pass x4 [1] | pass x4 [1] | pass x4 [1] | pass x4 [1] |
+| layout (no horizontal scroll; every `.ph` >= 200px) | pass x4 [13: page + 12 `.ph`] | pass x4 [13] | pass x4 [13] | pass x4 [1: page] |
+
+Edited rows (K on the first pair, then the down arrow and S on the group with two Check rows: a Stays tag, a "Move it" button, the swap note), 1440x900 light and 1024x700 dark: all nine pass, `ok: true` (nowrap 46, sizes 33, contrast-text 113, contrast-edges 22, tooltips 3, layout 17).
+
+Narrowest photo (`.ph`): 464.6px at 1440x900, 256.6px at 1024x700. At 1024x700 the queue is 799px wide (content about 755px), so the `@container (width < 700px)` rule does not fire there: rows keep three columns (256.6 / 256.6 / 200px). The rule stays for narrower panes.
+
+Measured by hand, light / dark: Move tag 4.72 / 6.68, Keep tag 6.26 / 7.58, Stays tag 6.66 / 7.62, look-alike similarity and the swap note (accent on the card) 5.61 / 8.14, rest line text 5.69 / 8.91, rest line dashed edge 3.28 / 4.38, current-row ring against the queue 5.21 / 8.79.
+
+The checks changed in three places this task (`evidence.ts`): `.rest` is in `contrast-edges`; `tooltips` skips tips behind an open modal `<dialog>` (the page behind it is inert, so they cannot be hovered or focused; with LargeView or the discard dialog open it reports `applies: false`); `layout` accepts no `.ph` only when the queue shows "No duplicates found.".
+
+Keyboard alone (real key presses, 1440x900, dev mock):
+- Down, down, up moves the ring one pair at a time; the ring row stays in view (also after a Swap moves the pair from 2nd to 4th place, and at the last row).
+- K: the photo turns grey with a Stays tag, the button reads "Move it", the top bar goes from 12 to 11 to move, the footer shows "1 kept back" and "Move 11 files". K again restores all of it.
+- S (group 1): "2 more in this group now move", 12 to 14 to move, 3 stay to 1 stay, Look-alikes 6 to 8 (the two rows that now move are look-alikes); the ring follows the pair. S again restores the counts; the note then reads "2 in this group now stay".
+- Space opens LargeView with focus on Close (solid 2.4px); Tab stays on Close; the down arrow while it is open does nothing; Esc closes it and the keys work again. Each image 469x495px at 1024x700, `object-fit: contain`.
+- Space on a focused button presses that button (Keep both toggles; LargeView does not open). K and S still act on the current pair; focusing a row's button makes that row current.
+- Sensitivity with an edit: the right arrow on the radio group asks "Discard 1 change?" with focus on Keep editing. Enter or Esc: the radio and its focus go back to Balanced and the edit stays. Discard: the control, Back, Move, the sidebar and the row buttons are disabled while it regroups; then 9 groups · 9 to move at Strict (no "stay" and no *i* for it), the ring on the first pair, kept back cleared, focus on the checked radio. Without edits it regroups at once.
+- Back with an edit (a Swap counts as one change) asks the same; Esc stays on Review with focus on Back; Discard goes to Setup.
+- Move: "Moving…", every Review button disabled (22 of 22), then Done. With `state=applyerr`, Done with the error and no result.
+- Empty: "No duplicates found." and New scan; "Move 0 files" disabled; Loose lists 12 pairs without asking.
+
+Tab walk (real key presses, 1440x900 light): 25 stops, every one solid 2.4px (3 device pixels at ratio 1.25): Back, the stay *i*, the sensitivity *i*, the radio group (outline on the checked label), the 7 sidebar entries, the Look-alikes *i*, Keep both and Swap on each of the 6 rows, Show them, Move 12 files. Each *i* opened its tip on focus.
+
+Showing All pairs on the 1,759-pair list: 361ms from the click to the next frame (1,759 rows, 3,518 images in the DOM).
+
+**Scroll test** (`tampiScrollTest()` on All pairs, 1,759 pairs, 1440x900 dark, pane visible, 2,000 px/s): 13,763 frames, **p50 27.6ms, p95 69.7ms, maxBlankMs 7.1ms**, 3,518 images seen, 872,098px scrolled, reached the bottom. The p95 rule (<= 33ms) fails here; maxBlankMs passes. The pane cannot meet the rule on its own: a bare scroller of 1,759 plain boxes, no app code, measured p50 37.1-37.6ms and p95 44.7-49ms in the same pane at the same speed. Probes in the pane (8 s slices at the pane's own size, 736x630): the app as built p50 63-82ms, p95 79-103ms; with images hidden p50 70ms, p95 99ms (images are not the cost); with `content-visibility` off (every row rendered, 465ms extra to render them) p50 42ms, p95 53.5ms. So in this pane `content-visibility: auto` costs more per frame than it saves. The binding run is Task 14's, in WebView2 on real photos; if it fails there, the options are the design's thumbnail cache (M4) or dropping `content-visibility` for a windowed list. The scroll test now reads the list's bottom every frame: rows grow from their 320px placeholder as they render, and with the bottom read once the test stopped at about 70% of the list and still reported `reachedBottom`.
+
 ## Data
 
 The measurements the design rests on (design, "Evidence", 2026-12-01).
@@ -146,3 +187,6 @@ For the owner: each change below altered the approved mockup a little because a 
 6. **Tooltip gap is bridged.** The tip sits 10px from the button and only its 12px arrow joined them, so a pointer crossing the gap left `.tipw` and closed the tip. A transparent `.tip::before` now spans the gap, above or below. No visual change.
 7. **Segmented controls show the focus ring on the label only.** The clipped radio also matched the generic outline rule, so a Tab walk could pass on an invisible element. `.seg input:focus-visible` has no outline now.
 8. **The Home drop zone's dashed border uses `--edge`, not `--line`.** It is a component edge (the border is what shows where to drop); `--line` measured about 1.4:1. `.drop` is now in the `contrast-edges` check.
+9. **Review's rest line ("N more pairs · matching pixels · moved with the rest") has an `--edge` dashed border, not `--line`.** Its border marks the "Show them" box, so it is a component edge; `--line` measured about 1.4:1, `--edge` is 3.28:1 light and 4.38:1 dark. `.rest` is now in the `contrast-edges` check.
+10. **The rest line counts only pairs that will move.** A matching-pixel pair the user kept back is no longer in "N more pairs … moved with the rest", and its thumbnails come from the same list.
+11. **LargeView opens with focus on Close.** The dialog opened before its content rendered, so the browser focused the dialog box itself and drew its own ring around it; it now renders first, and Close gets the app's 3px ring.

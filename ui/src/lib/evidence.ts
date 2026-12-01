@@ -245,7 +245,7 @@ function contrastText() {
 
 function contrastEdges() {
   const f: Failure[] = []
-  const els = all('select, .folder span, fieldset.seg, .btn.secondary, .info, .drop').filter(visible)
+  const els = all('select, .folder span, fieldset.seg, .btn.secondary, .info, .drop, .rest').filter(visible)
   for (const el of els) {
     try {
       // .info draws its ring on ::before so its button can be a 30px target
@@ -267,7 +267,9 @@ const isOpen = (tip: HTMLElement) => tip.classList.contains('open') && ('showPop
 async function tooltips() {
   const f: Failure[] = []
   let unfocused = false
-  const wraps = all<HTMLElement>('.tipw').filter(visible)
+  // a modal dialog makes the page behind it inert: those tips cannot be hovered or focused, so they are not measured
+  const modal = document.querySelector('dialog[open]') // every dialog here opens with showModal(); :modal needs Safari 15.6
+  const wraps = all<HTMLElement>('.tipw').filter((w) => visible(w) && (!modal || modal.contains(w)))
   for (const wrap of wraps) {
     const btn = wrap.querySelector<HTMLElement>('.info')!
     const tip = wrap.querySelector<HTMLElement>('.tip')
@@ -337,7 +339,8 @@ function layout() {
   if (screenName() === 'review') {
     const phs = all('.ph').filter(visible)
     measured += phs.length
-    if (!phs.length) f.push({ target: '.ph', value: 'Review shows no image spots' })
+    // only the empty state ("No duplicates found.") may show no photos
+    if (!phs.length && !document.querySelector('.queue .empty')) f.push({ target: '.ph', value: 'Review shows no image spots' })
     for (const ph of phs) {
       const w = ph.getBoundingClientRect().width
       if (w < 200) f.push({ target: name(ph), value: `${w.toFixed(0)}px < 200` })
@@ -401,7 +404,8 @@ export async function tampiScrollTest() {
   watch()
   q.scrollTop = 0
   await frame()
-  const max = q.scrollHeight - q.clientHeight
+  // rows grow from their placeholder height as they render, so the bottom moves: read it every frame
+  let max = q.scrollHeight - q.clientHeight
   const times: number[] = []
   const start = performance.now()
   let last = start
@@ -410,6 +414,7 @@ export async function tampiScrollTest() {
     const now = performance.now()
     times.push(now - last)
     last = now
+    max = q.scrollHeight - q.clientHeight
     q.scrollTop = Math.min(max, scrollTarget(now - start))
     watch() // rows can mount while scrolling
   }
@@ -422,7 +427,8 @@ export async function tampiScrollTest() {
     p95: percentile(times, 0.95),
     maxBlankMs: Math.max(0, ...blank, pending > 0 ? 1200 : 0),
     images: seen.size,
-    reachedBottom: q.scrollTop >= max - 1,
+    scrolledPx: Math.round(q.scrollTop),
+    reachedBottom: q.scrollTop >= q.scrollHeight - q.clientHeight - 1,
   }
 }
 
