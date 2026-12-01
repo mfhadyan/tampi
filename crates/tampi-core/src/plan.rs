@@ -66,6 +66,9 @@ fn fnv1a_hex(bytes: &[u8]) -> String {
 /// The rows of one group when `keeper` is kept: Keep first, then the others by path, each Move or Check
 /// by its own score against `keeper`. `build_plan` and the app's swap both use this rule.
 pub fn group_rows(report: &RunReport, group: &Group, keeper: usize) -> Result<Vec<PlanRow>> {
+    if let Some(&bad) = group.members.iter().find(|&&m| m >= report.images.len()) {
+        return Err(Error::Cleanup(format!("group {} names image {bad}, which the report lacks", group.id)));
+    }
     if !group.members.contains(&keeper) {
         return Err(Error::Cleanup(format!("image {keeper} is not in group {}", group.id)));
     }
@@ -343,6 +346,14 @@ mod tests {
     fn group_rows_refuses_a_keeper_outside_the_group() {
         let (_tmp, _root, _dest, report) = fixture(standard_pairs());
         assert!(matches!(group_rows(&report, &report.groups[0], 7), Err(Error::Cleanup(_))));
+    }
+
+    #[test]
+    fn group_rows_refuses_a_member_the_report_lacks() {
+        let (_tmp, _root, _dest, mut report) = fixture(standard_pairs());
+        report.groups[0].members.push(9);
+        assert!(matches!(group_rows(&report, &report.groups[0], 0), Err(Error::Cleanup(_))));
+        assert!(matches!(group_rows(&report, &report.groups[0], 9), Err(Error::Cleanup(_))));
     }
 
     #[test]
