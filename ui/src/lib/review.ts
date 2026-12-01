@@ -29,7 +29,9 @@ export function counts(rows: Row[], tHash: number) {
   }
 }
 
-export const rest = (rows: Row[], tHash: number): number => pairs(rows).filter((r) => r.hamming <= tHash).length
+/** The pairs with matching pixels that will move: what the Look-alikes list leaves to the Move button. */
+export const restRows = (rows: Row[], tHash: number): Row[] => pairs(rows).filter((r) => r.action === 'move' && r.hamming <= tHash)
+export const rest = (rows: Row[], tHash: number): number => restRows(rows, tHash).length
 
 export const replaceGroup = (rows: Row[], groupId: number, next: Row[]): Row[] => [
   ...rows.filter((r) => r.group_id !== groupId),

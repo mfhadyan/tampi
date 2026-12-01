@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Row } from './api'
-import { changeCount, counts, defaultView, list, pairKey, replaceGroup, replaceRow, rest, step, swapNote } from './review'
+import { changeCount, counts, defaultView, list, pairKey, replaceGroup, replaceRow, rest, restRows, step, swapNote } from './review'
 
 const row = (o: Partial<Row>): Row => ({
   group_id: 0, class: 'a', action: 'move', rel_path: 'x.jpg', keeper: 'k.jpg', cosine: 0.99, hamming: 0,
@@ -26,6 +26,10 @@ describe('review', () => {
       lookalikes: 3, all: 7, moves: 6, keptBack: 1, stays: 1, classes: [['a', 4], ['b', 3]],
     })
     expect(rest(rows, 4)).toBe(4)
+    // a kept-back pair with matching pixels does not move, so the rest line does not count it
+    const keptMatch = row({ group_id: 3, rel_path: 'd1', hamming: 2, action: 'check', kept_back: true })
+    expect(rest([...rows, keptMatch], 4)).toBe(4)
+    expect(restRows([...rows, keptMatch], 4).map((r) => r.rel_path)).toEqual(['a1', 'a2', 'c1', 'c2'])
   })
 
   const before = [row({ group_id: 0, rel_path: 'p' }), row({ group_id: 0, action: 'check', rel_path: 'q' })]
