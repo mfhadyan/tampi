@@ -15,7 +15,7 @@
 .body{height:100vh;display:flex;flex-direction:column}
 /* buttons: one height, one radius, one weight */
 .btn{font:inherit;font-size:14px;font-weight:600;min-height:36px;border-radius:var(--r-sm);padding:0 16px;border:1px solid transparent;cursor:pointer;transition:translate .08s;display:inline-flex;align-items:center;justify-content:center;gap:8px;white-space:nowrap}
-.btn:active{translate:0 1px} :is(.btn,.info,input,select,.recent,.side button):focus-visible{outline:3px solid var(--focus);outline-offset:2px}
+.btn:active{translate:0 1px} :is(.btn,.info,input,select,.recent,.side button,.skips):focus-visible{outline:3px solid var(--focus);outline-offset:2px}
 .primary{background:var(--ink);color:var(--win)} .primary:hover{background:var(--ink)}
 @supports (background:color-mix(in oklab,red,blue)){.primary:hover{background:color-mix(in oklab,var(--ink) 82%,var(--accent))}}
 .secondary{background:var(--surface);border-color:var(--edge);color:var(--ink)} .secondary:hover{border-color:var(--muted)}
@@ -141,7 +141,13 @@
 .large .fn{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .large .row2{display:flex;justify-content:flex-end}
 /* done */
-.done{flex:1;display:flex;flex-direction:column;justify-content:center;padding:48px 64px;gap:14px}
+.done{flex:1;min-height:0;display:flex;flex-direction:column;justify-content:center;padding:48px 64px;gap:14px}
+.done > *{flex:none;margin-block:0} .done .h3{margin-top:10px}
+.dline{font-size:14px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* a long skipped list scrolls inside the page, so the buttons stay in view */
+.done .skips{flex:0 1 auto;min-height:60px;overflow:auto;overscroll-behavior:contain;border:1px solid var(--edge);border-radius:var(--r-sm);background:var(--surface);font-size:13px}
+.skips ul{list-style:none;margin:0;padding:0} .skips li{display:flex;gap:16px;padding:8px 12px;border-bottom:1px solid var(--line)} .skips li:last-child{border-bottom:0}
+.skips .fn{flex:0 1 50%;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap} .skips .why{flex:1;min-width:0;color:var(--muted)}
 .done .row2{display:flex;gap:10px;margin-top:10px}
 /* confirm dialog */
 .confirm{border:1px solid var(--edge);border-radius:var(--r);background:var(--surface);color:var(--ink);padding:24px;width:min(440px,calc(100vw - 32px));box-shadow:var(--shadow)}

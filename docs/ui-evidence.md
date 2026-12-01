@@ -54,7 +54,7 @@ One table per screen, filled in by Tasks 9, 10, 12 and 13 with the same nine che
 | Setup | all nine | Task 9 (below) | Task 14 | Task 14 |
 | Scanning | all nine | Task 10 (below) | Task 14 | Task 14 |
 | Review | all nine, `.ph` >= 200px | Task 12 (below) | Task 14 | Task 14 |
-| Done | all nine | Task 13 | Task 14 | Task 14 |
+| Done | all nine | Task 13 (below) | Task 14 | Task 14 |
 
 ### Home and Setup (Task 9)
 
@@ -157,6 +157,25 @@ Fix round 1 (2026-12-01):
 Showing All pairs on the 1,759-pair list: 361ms from the click to the next frame (1,759 rows, 3,518 images in the DOM).
 
 **Scroll test** (`tampiScrollTest()` on All pairs, 1,759 pairs, 1440x900 dark, pane visible, 2,000 px/s): 13,763 frames, **p50 27.6ms, p95 69.7ms, maxBlankMs 7.1ms**, 3,518 images seen, 872,098px scrolled, reached the bottom. The p95 rule (<= 33ms) fails here; maxBlankMs passes. The pane cannot meet the rule on its own: a bare scroller of 1,759 plain boxes, no app code, measured p50 37.1-37.6ms and p95 44.7-49ms in the same pane at the same speed. Probes in the pane (8 s slices at the pane's own size, 736x630): the app as built p50 63-82ms, p95 79-103ms; with images hidden p50 70ms, p95 99ms (images are not the cost); with `content-visibility` off (every row rendered, 465ms extra to render them) p50 42ms, p95 53.5ms. So in this pane `content-visibility: auto` costs more per frame than it saves. The binding run is Task 14's, in WebView2 on real photos; if it fails there, the options are the design's thumbnail cache (M4) or dropping `content-visibility` for a windowed list. The scroll test now reads the list's bottom every frame: rows grow from their 320px placeholder as they render, and with the bottom read once the test stopped at about 70% of the list and still reported `reachedBottom`.
+
+### Done (Task 13)
+
+`?screen=done` (after a move), `&state=skips` (300 skipped files; Undo then returns 120 skipped), `&state=failed` (no result, the error line), `&state=warning`. Undo's dialog and the after-undo state are reached by real clicks; the close prompt by `?screen=review`, Keep both on the first pair, then `tampiClose()` (the dev mock cannot fire a window close event). Chromium (browser pane, Chrome 156, device pixel ratio 1.25), each state in the four runs 1440x900 and 1024x700, light and dark. Every cell is pass x4 and every run had `ok: true`; `[n]` is how many elements were measured. `n/a` is a check with nothing to measure here (segments, controls, tooltips).
+
+| Check | After a move | With 300 skipped | After a failed move | After an undo (120 skipped) | Undo dialog open | Close prompt (Review) |
+|---|---|---|---|---|---|---|
+| nowrap | pass x4 [4] | pass x4 [5] | pass x4 [3] | pass x4 [5] | pass x4 [7] | pass x4 [40] |
+| sizes | pass x4 [6] | pass x4 [6] | pass x4 [4] | pass x4 [6] | pass x4 [10] | pass x4 [33] |
+| contrast-text | pass x4 [5] | pass x4 [606] | pass x4 [4] | pass x4 [245] | pass x4 [607] | pass x4 [98] |
+| contrast-edges | pass x4 [1] | pass x4 [1] | pass x4 [1] | pass x4 [1] | pass x4 [2] | pass x4 [19] |
+| motion | pass x4 [1] | pass x4 [1] | pass x4 [1] | pass x4 [1] | pass x4 [1] | pass x4 [1] |
+| layout | pass x4 [1] | pass x4 [1] | pass x4 [1] | pass x4 [1] | pass x4 [1] | pass x4 [13] |
+
+The skipped list scrolls inside the page: 300 rows, scroll height 10,079px in a 595px box at 1440x900; the button row ends at y = 852 of 900 (652 of 700 at 1024x700), so Scan again, Open folder and Undo stay in view. Undo asks first (focus on Cancel); a second click while the dialog is open or Undo is running starts nothing (two programmatic clicks: 1 `undo` call, 1 dialog). After the undo the big line reads "91 files restored", the list is Undo's own ("120 not restored"), Undo is disabled and Scan again leads. After a failed move the buttons are Undo (primary) and Open folder; after its undo they are Scan again (primary), Open folder and a disabled Undo. Scan again returns to Setup with the error line empty. The close prompt reads "Discard 1 change?" with focus on Keep editing; a second close request while it is open leaves one dialog.
+
+Tab walk (real key presses, 1440x900 light, 300 skipped): the skipped list (a scrolling region, so a keyboard can scroll it), Scan again, Open folder, Undo: 4 stops, every one solid 2.4px (3 device pixels).
+
+`npm run tauri dev` launched the app (compile, then `tampi-app.exe` running for about 60 s) with no panic. The real-window run (Move, Open folder, Undo, closing the window) is Task 14.
 
 ## Data
 

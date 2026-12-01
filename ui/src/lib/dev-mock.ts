@@ -31,7 +31,9 @@ export const settings: Settings = {
   dest: dataset.default_dest!,
 }
 
-export const result: ApplyResult = { moved: 91, skipped: [], dest: settings.dest, images_left: 7624, warning: null }
+// ?state=skips: a long skipped list after the move and after an undo; ?state=warning adds a warning line.
+const skips = (n: number) => Array.from({ length: n }, (_, i) => ({ path: `${names[i % 6]}/${names[i % 6]}_${2000 + i}.jpg`, reason: i % 2 ? 'the file changed since the scan' : 'a file with that name is already in the folder' }))
+export const result: ApplyResult = { moved: 91, skipped: state === 'skips' ? skips(300) : [], dest: settings.dest, images_left: 7624, warning: state === 'warning' ? 'The folder is on another drive, so the move may take longer than usual.' : null }
 
 const recents: Recent[] = state === 'missing' ? all() : all().filter((r) => !r.missing)
 function all(): Recent[] { return [
@@ -150,7 +152,9 @@ export function installMock() {
       case 'apply':
         if (state === 'applyerr') throw 'Could not move Blast/Blast_1000.jpg: the file is open in another program. 3 files were moved before this error.'
         return new Promise((r) => setTimeout(() => r(result), 600)) // long enough to see "Moving…"
-      case 'undo': return { restored: result.moved, skipped: [] }
+      case 'undo': // ~400 ms so a second click can be tried; the count is how many undos ran
+        ;(window as any).__undoCalls = ((window as any).__undoCalls ?? 0) + 1
+        return new Promise((r) => setTimeout(() => r({ restored: result.moved, skipped: state === 'skips' ? skips(120) : [] }), 400))
       default: throw new Error(`mock: no command ${cmd}`)
     }
   })
