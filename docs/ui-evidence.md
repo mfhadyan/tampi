@@ -106,7 +106,7 @@ Tab walk (real key presses, 1440x900 dark): Cancel, Pause (2 stops, then focus l
 
 ### Review (Task 12)
 
-`?screen=review` (6 look-alikes, 6 matching-pixel pairs, 3 Check rows; group 1 holds two of the Check rows, so a Swap there makes them move), `?screen=review&state=empty` (no pairs at Balanced or Strict; Loose brings them in), `?screen=review&state=large` (1,759 generated pairs, a third of them look-alikes, flat placeholder images), `?screen=review&state=applyerr` (Move fails). Chromium (browser pane, Chrome 156, device pixel ratio 1.25), each state in the four runs 1440x900 and 1024x700, light and dark, every run with document focus (tooltips natively focused). Every cell is pass x4 and every run had `ok: true`; `[n]` is how many elements were measured.
+`?screen=review` (6 look-alikes, 6 matching-pixel pairs, 3 Check rows; group 1 holds two of the Check rows, so a Swap there makes them move), `?screen=review&state=empty` (no pairs at Balanced or Strict; Loose brings them in), `?screen=review&state=large` (1,759 generated pairs, a third of them look-alikes, flat placeholder images), `?screen=review&state=applyerr` (Move fails), `?screen=review&state=slowedit` (Keep both and Swap answer after 800 ms). Chromium (browser pane, Chrome 156, device pixel ratio 1.25), each state in the four runs 1440x900 and 1024x700, light and dark, every run with document focus (tooltips natively focused). Every cell is pass x4 and every run had `ok: true`; `[n]` is how many elements were measured.
 
 | Check | Review | LargeView open | Discard dialog open | Empty |
 |---|---|---|---|---|
@@ -133,13 +133,26 @@ Keyboard alone (real key presses, 1440x900, dev mock):
 - K: the photo turns grey with a Stays tag, the button reads "Move it", the top bar goes from 12 to 11 to move, the footer shows "1 kept back" and "Move 11 files". K again restores all of it.
 - S (group 1): "2 more in this group now move", 12 to 14 to move, 3 stay to 1 stay, Look-alikes 6 to 8 (the two rows that now move are look-alikes); the ring follows the pair. S again restores the counts; the note then reads "2 in this group now stay".
 - Space opens LargeView with focus on Close (solid 2.4px); Tab stays on Close; the down arrow while it is open does nothing; Esc closes it and the keys work again. Each image 469x495px at 1024x700, `object-fit: contain`.
-- Space on a focused button presses that button (Keep both toggles; LargeView does not open). K and S still act on the current pair; focusing a row's button makes that row current.
+- Space on a button focused by the keyboard (its ring shows) presses that button. K and S act on the current pair; focusing a row's button makes that row current. (Changed in fix round 1, below.)
 - Sensitivity with an edit: the right arrow on the radio group asks "Discard 1 change?" with focus on Keep editing. Enter or Esc: the radio and its focus go back to Balanced and the edit stays. Discard: the control, Back, Move, the sidebar and the row buttons are disabled while it regroups; then 9 groups · 9 to move at Strict (no "stay" and no *i* for it), the ring on the first pair, kept back cleared, focus on the checked radio. Without edits it regroups at once.
 - Back with an edit (a Swap counts as one change) asks the same; Esc stays on Review with focus on Back; Discard goes to Setup.
 - Move: "Moving…", every Review button disabled (22 of 22), then Done. With `state=applyerr`, Done with the error and no result.
 - Empty: "No duplicates found." and New scan; "Move 0 files" disabled; Loose lists 12 pairs without asking.
 
 Tab walk (real key presses, 1440x900 light): 25 stops, every one solid 2.4px (3 device pixels at ratio 1.25): Back, the stay *i*, the sensitivity *i*, the radio group (outline on the checked label), the 7 sidebar entries, the Look-alikes *i*, Keep both and Swap on each of the 6 rows, Show them, Move 12 files. Each *i* opened its tip on focus.
+
+Fix round 1 (2026-12-01):
+- **Space and the ring could disagree.** A click focuses a button without a ring, and ↑/↓ moved the ring but not the focus, so Space pressed the clicked button on a row that was out of sight. Now ↑/↓ lets go of a focused button, and Space presses a button only when focus came from the keyboard. After a click, Space views the ringed pair. `:focus-visible` cannot tell the two apart: Chromium starts matching it on the keydown itself, so a click marks pointer focus until the next key. Both rules are in `keys.ts` with table tests. Real clicks and keys at 1440x900:
+  - click Keep both on pair 1, then ↓ ↓ Space: LargeView for the ringed pair 3, and pair 1 stays kept;
+  - click Swap on group 1's pair (note shown, 13 to move), then ↓ Space: LargeView for the ringed pair, no second swap;
+  - click Keep both on pair 2, then Space at once: LargeView for pair 2, still kept;
+  - click All pairs, then Space: LargeView for the ringed first pair, still on All pairs;
+  - click All pairs, then ↓ ↓ ↓ Space: LargeView for pair 4, with the scroll kept (1,242px) and not reset;
+  - Tab to Keep both (solid 2.4px ring), then Space: pressed; then ↓ Space: LargeView for the next pair;
+  - Tab to Back, then Space: pressed ("Discard 2 changes?").
+- **A click on a half-visible row was lost.** Focusing a row's button selects the row, and the scroll that brings the ring row into view moved the button between mousedown and mouseup, so the click never fired (Swap on pair 2 did nothing). The scroll now runs only after ↑/↓ and after a Swap moves the pair, never on a click.
+- **An edit in flight was lost without asking** (R12). With `state=slowedit`, K and then Strict clicked 47 ms later: the prompt "Discard 1 change?" appears at 828 ms, once the edit has landed, and Esc keeps it ("1 kept back"). K and then Back clicked 45 ms later: "Discard 2 changes?". The pre-fix code, run the same way, regrouped at once with no prompt and lost the edit. Move also waits for an edit in flight.
+- Re-run of `tampiEvidence()` on Review, 1440x900 and 1024x700, light and dark: every run `ok: true`, with the same counts (nowrap 38, sizes 29, contrast-text 93, contrast-edges 18, tooltips 3, layout 13; `.ph` 464.6px and 256.6px).
 
 Showing All pairs on the 1,759-pair list: 361ms from the click to the next frame (1,759 rows, 3,518 images in the DOM).
 

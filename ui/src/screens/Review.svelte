@@ -2,7 +2,7 @@
   import { tick } from 'svelte'
   import { apply, imageUrl, review, setStays, swap, type ApplyResult, type Dataset, type ReviewData, type Row, type Sensitivity, type Settings } from '../lib/api'
   import { count, files } from '../lib/format'
-  import { keyAct } from '../lib/keys'
+  import { dropFocus, keyAct } from '../lib/keys'
   import { changeCount, counts, defaultView, list, pairKey, replaceGroup, replaceRow, restRows, step, swapNote, type View } from '../lib/review'
   import Confirm from '../components/Confirm.svelte'
   import Info from '../components/Info.svelte'
@@ -26,7 +26,7 @@
   let sens = $state(settings.sensitivity)
   let busy = $state<'' | 'regroup' | 'move'>('')
   let error = $state('')
-  let editing = false // one Keep both or Swap at a time; not shown, it takes a few ms
+  let editing: Promise<unknown> | null = null // the Keep both or Swap in flight
   let queue: HTMLDivElement
   let confirm: ReturnType<typeof Confirm>
   let large: ReturnType<typeof LargeView>
@@ -38,10 +38,6 @@
   const n = $derived(changeCount(original, rows))
   $effect(() => {
     changes = n
-  })
-  // The current pair stays in view, also when a swap moves it up or down the list.
-  $effect(() => {
-    if (cursor && shown.length) queue.querySelector('.row.cur')?.scrollIntoView({ block: 'nearest' })
   })
 
   const oneLine = (e: unknown) => String(e).split('\n')[0]
@@ -55,44 +51,46 @@
   // svelte-ignore state_referenced_locally
   load(data) // Scanning's result; a regroup replaces it here, not in App
 
+  // Scrolls the ring row into view after ↑/↓ or a Swap that moves it. Not on a click: the row would move under the pointer and lose the click.
+  async function reveal() {
+    await tick()
+    queue.querySelector('.row.cur')?.scrollIntoView({ block: 'nearest' })
+  }
+
   function show(v: View) {
     view = v
     cursor = step(list(rows, v, tHash), null, 1)
     if (queue) queue.scrollTop = 0
   }
 
-  async function keep(r: Row) {
+  // One Keep both or Swap at a time. Not shown: it takes a few ms.
+  function edit(f: () => Promise<void>) {
     if (editing) return
-    editing = true
-    try {
-      rows = replaceRow(rows, await setStays(r.rel_path, !r.kept_back))
-      error = ''
-    } catch (e) {
-      error = oneLine(e)
-    } finally {
-      editing = false
-    }
+    editing = f()
+      .then(() => (error = ''), (e) => (error = oneLine(e)))
+      .finally(() => (editing = null))
   }
 
-  async function swapPair(r: Row) {
-    if (editing) return
-    editing = true
-    try {
+  const keep = (r: Row) =>
+    edit(async () => {
+      rows = replaceRow(rows, await setStays(r.rel_path, !r.kept_back))
+    })
+
+  const swapPair = (r: Row) =>
+    edit(async () => {
       const after = replaceGroup(rows, r.group_id, await swap(r.group_id, r.rel_path))
       const note = swapNote(rows, after, r.group_id)
       const { [pairKey(r)]: _, ...others } = notes
       notes = note ? { ...others, [pairKey(r)]: note } : others
       rows = after // the pair keeps its pairKey, so the cursor stays on it
-      error = ''
-    } catch (e) {
-      error = oneLine(e)
-    } finally {
-      editing = false
-    }
-  }
+      reveal()
+    })
 
-  const discard = () =>
-    n === 0 || confirm.ask({ title: `Discard ${count(n)} ${n === 1 ? 'change' : 'changes'}?`, body: 'Your Keep both and Swap edits will be lost.', confirm: 'Discard', cancel: 'Keep editing' })
+  // An edit still in flight lands first, so it is counted (and asked about), never dropped silently.
+  async function discard() {
+    while (editing) await editing
+    return n === 0 || confirm.ask({ title: `Discard ${count(n)} ${n === 1 ? 'change' : 'changes'}?`, body: 'Your Keep both and Swap edits will be lost.', confirm: 'Discard', cancel: 'Keep editing' })
+  }
 
   async function pick(v: Sensitivity) {
     if (v === sens) return
@@ -125,6 +123,7 @@
 
   async function move() {
     busy = 'move'
+    while (editing) await editing // the plan Rust applies includes the last edit
     try {
       onmoved(await apply())
     } catch (e) {
@@ -132,19 +131,29 @@
     }
   }
 
+  // Whether focus came from a pointer: a clicked button shows no ring until a key is pressed.
+  // (:focus-visible cannot tell: Chromium starts matching it on the keydown itself.)
+  let pointer = false
+
   function onkey(e: KeyboardEvent) {
-    const act = keyAct(e, (e.target as Element | null)?.tagName ?? '', document.querySelector('dialog[open]') !== null)
+    const el = e.target as HTMLElement
+    const t = { tag: el.tagName ?? '', ring: !pointer }
+    pointer = false
+    const act = keyAct(e, t, document.querySelector('dialog[open]') !== null)
     if (!act || busy) return
     e.preventDefault()
-    if (act === 'prev' || act === 'next') cursor = step(shown, cursor, act === 'next' ? 1 : -1)
-    else if (!current) return
+    if (dropFocus(act, t)) el.blur()
+    if (act === 'prev' || act === 'next') {
+      cursor = step(shown, cursor, act === 'next' ? 1 : -1)
+      reveal()
+    } else if (!current) return
     else if (act === 'keep') keep(current)
     else if (act === 'swap') swapPair(current)
     else large.show(current)
   }
 </script>
 
-<svelte:window onkeydown={onkey} />
+<svelte:window onkeydown={onkey} onpointerdown={() => (pointer = true)} />
 
 <div class="rtop">
   <button type="button" class="btn ghost sm" disabled={busy !== ''} onclick={back}>Back</button>

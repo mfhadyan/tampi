@@ -4,7 +4,7 @@ import { mockConvertFileSrc, mockIPC } from '@tauri-apps/api/mocks'
 import type { ApplyResult, Dataset, Recent, Row, ScanProgress, Settings } from './api'
 
 // ?state=missing | nomodel (Home), desterr | noimages (Setup), slow | comparing | scanerr | reviewerr (Scanning),
-// empty | large | applyerr (Review): see docs/ui-evidence.md.
+// empty | large | applyerr | slowedit (Review): see docs/ui-evidence.md.
 const state = new URLSearchParams(location.search).get('state')
 
 const root = 'D:\\Datasets\\RiceLeafDiseaseBD\\Original images'
@@ -69,6 +69,9 @@ const swapped = new Map<number, Row[]>() // a group's rows before its swap: a se
 const review = () => ({ root, dest: settings.dest, groups: new Set(rows.map((r) => r.group_id)).size, t_hash: 4, rows: rows.map((r) => ({ ...r })) })
 export const reviewData = review
 
+// ?state=slowedit: Keep both and Swap answer after 800 ms, so a Back or sensitivity change can land while one is in flight
+const later = <T>(v: T) => (state === 'slowedit' ? new Promise<T>((r) => setTimeout(() => r(v), 800)) : v)
+
 let paused = false
 let cancelled = false
 
@@ -129,7 +132,7 @@ export function installMock() {
         const r = rows.find((x) => x.rel_path === args.rel_path)
         if (!r || (args.on ? r.action !== 'move' : !r.kept_back)) throw `${args.rel_path} is not a pair you can change`
         Object.assign(r, { kept_back: args.on, action: args.on ? 'check' : 'move' })
-        return { ...r }
+        return later({ ...r })
       }
       case 'swap': {
         // Like Rust: the chosen photo keeps, the old keeper moves, the group's Check rows now match directly and move; Keep both survives.
@@ -142,7 +145,7 @@ export function installMock() {
         if (swapped.has(g)) swapped.delete(g)
         else swapped.set(g, before)
         rows = [...rows.filter((r) => r.group_id !== g), ...next]
-        return next.map((r) => ({ ...r }))
+        return later(next.map((r) => ({ ...r })))
       }
       case 'apply':
         if (state === 'applyerr') throw 'Could not move Blast/Blast_1000.jpg: the file is open in another program. 3 files were moved before this error.'
