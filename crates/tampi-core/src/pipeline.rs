@@ -15,7 +15,7 @@ use crate::features::{TimestampSource, dhash, hamming, sharpness, timestamp};
 use crate::group::group;
 use crate::preprocess::to_input_tensor;
 use crate::report::{Group, ImageRecord, PairScore, REPORT_VERSION, RunReport, RunSettings, Timings, dhash_hex};
-use crate::scan::{ImageEntry, SkipReason, SkippedFile, scan};
+use crate::scan::{ClassInfo, ImageEntry, SkipReason, SkippedFile, scan};
 use crate::{Error, Result};
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -285,15 +285,34 @@ pub fn extract_features(
         .collect()
 }
 
-/// Run the whole M0 pipeline over `config.root`: scan, [`extract_features`],
-/// compare, group. Setting `cancel` returns [`Error::Cancelled`].
-pub fn run(
+/// The expensive half of a run: every image's features, ready to compare at any thresholds.
+#[derive(Debug, Clone)]
+pub struct Extracted {
+    pub root: PathBuf,
+    pub model_id: String,
+    pub mode: Mode,
+    /// Every class the scan found, with counts.
+    pub classes: Vec<ClassInfo>,
+    /// The selected classes.
+    pub included: Vec<String>,
+    /// Dense, scan order.
+    pub images: Vec<ImageRecord>,
+    pub embeddings: Vec<Embedding>,
+    pub hashes: Vec<u64>,
+    pub skipped: Vec<SkippedFile>,
+    pub scan_ms: u64,
+    pub encode_ms: u64,
+}
+
+/// Scan `config.root` and [`extract_features`]; uses only `root`, `classes` and `mode` of `config`.
+/// Setting `cancel` returns [`Error::Cancelled`]; `pause` holds encoding.
+pub fn extract(
     config: &RunConfig,
     encoder: &mut dyn Encoder,
     on_progress: &dyn Fn(Progress),
     cancel: &AtomicBool,
-) -> Result<RunReport> {
-    let t_total = Instant::now();
+    pause: &AtomicBool,
+) -> Result<Extracted> {
     if cancel.load(Ordering::SeqCst) {
         return Err(Error::Cancelled);
     }
@@ -309,14 +328,13 @@ pub fn run(
 
     // Decode + encode.
     let t_encode = Instant::now();
-    let features =
-        extract_features(&scanned.images, encoder, config.mode, on_progress, cancel, &AtomicBool::new(false))?;
+    let features = extract_features(&scanned.images, encoder, config.mode, on_progress, cancel, pause)?;
     let encode_ms = ms_since(t_encode);
 
     // Dense images in scan order; decode failures join the scan skips.
     let mut skipped = scanned.skipped.clone();
     let mut images = Vec::new();
-    let mut dense_embeddings = Vec::new();
+    let mut embeddings = Vec::new();
     let mut hashes = Vec::new();
     for (entry, result) in scanned.images.iter().zip(features) {
         match result {
@@ -333,60 +351,13 @@ pub fn run(
                     timestamp_source: f.timestamp_source,
                     dhash: dhash_hex(f.dhash),
                 });
-                dense_embeddings.push(f.embedding);
+                embeddings.push(f.embedding);
                 hashes.push(f.dhash);
             }
             Err(reason) => skipped.push(SkippedFile { rel_path: entry.rel_path.clone(), reason }),
         }
     }
     skipped.sort_by(|a, b| a.rel_path.cmp(&b.rel_path));
-
-    // Compare.
-    let pool = worker_pool(config.mode)?;
-    let t_compare = Instant::now();
-    on_progress(Progress { phase: Phase::Compare, done: 0, total: 1, last: None });
-    let mut class_names: Vec<&str> = Vec::new();
-    let class_ids: Vec<u32> = images
-        .iter()
-        .map(|img| match class_names.iter().position(|c| *c == img.class) {
-            Some(p) => p as u32,
-            None => {
-                class_names.push(&img.class);
-                (class_names.len() - 1) as u32
-            }
-        })
-        .collect();
-    let candidates =
-        pool.install(|| find_candidates(&dense_embeddings, &hashes, &class_ids, config.cross_class, config.thresholds));
-    on_progress(Progress { phase: Phase::Compare, done: 1, total: 1, last: None });
-    let compare_ms = ms_since(t_compare);
-
-    // Group.
-    let t_group = Instant::now();
-    on_progress(Progress { phase: Phase::Group, done: 0, total: 1, last: None });
-    let groups: Vec<Group> = group(images.len(), &candidates)
-        .into_iter()
-        .enumerate()
-        .map(|(id, members)| {
-            let mut classes: Vec<String> = members.iter().map(|&m| images[m].class.clone()).collect();
-            classes.sort();
-            classes.dedup();
-            let mut pairs = Vec::new();
-            for (k, &a) in members.iter().enumerate() {
-                for &b in &members[k + 1..] {
-                    pairs.push(PairScore {
-                        a,
-                        b,
-                        cosine: cosine(&dense_embeddings[a], &dense_embeddings[b]),
-                        hamming: hamming(hashes[a], hashes[b]),
-                    });
-                }
-            }
-            Group { id, cross_class: classes.len() > 1, classes, members, pairs }
-        })
-        .collect();
-    on_progress(Progress { phase: Phase::Group, done: 1, total: 1, last: None });
-    let group_ms = ms_since(t_group);
 
     let included: Vec<String> = scanned
         .classes
@@ -395,29 +366,114 @@ pub fn run(
         .filter(|name| config.classes.as_ref().is_none_or(|sel| sel.contains(name)))
         .collect();
 
-    Ok(RunReport {
-        report_version: REPORT_VERSION,
-        tampi_version: env!("CARGO_PKG_VERSION").to_string(),
+    Ok(Extracted {
+        root,
         model_id: encoder.model_id().to_string(),
-        root: root.to_string_lossy().into_owned(),
-        settings: RunSettings {
-            thresholds: config.thresholds,
-            cross_class: config.cross_class,
-            mode: config.mode,
-            classes: included,
-        },
+        mode: config.mode,
         classes: scanned.classes,
+        included,
         images,
-        groups,
+        embeddings,
+        hashes,
         skipped,
-        timings_ms: Timings {
-            scan: scan_ms,
-            encode: encode_ms,
-            compare: compare_ms,
-            group: group_ms,
-            total: ms_since(t_total),
-        },
+        scan_ms,
+        encode_ms,
     })
+}
+
+impl Extracted {
+    /// Compare and group at `thresholds`; emits Compare and Group progress. Never touches the encoder.
+    pub fn report(
+        &self,
+        thresholds: Thresholds,
+        cross_class: bool,
+        on_progress: &dyn Fn(Progress),
+    ) -> Result<RunReport> {
+        let images = &self.images;
+        let dense_embeddings = &self.embeddings;
+        let hashes = &self.hashes;
+
+        // Compare.
+        let pool = worker_pool(self.mode)?;
+        let t_compare = Instant::now();
+        on_progress(Progress { phase: Phase::Compare, done: 0, total: 1, last: None });
+        let mut class_names: Vec<&str> = Vec::new();
+        let class_ids: Vec<u32> = images
+            .iter()
+            .map(|img| match class_names.iter().position(|c| *c == img.class) {
+                Some(p) => p as u32,
+                None => {
+                    class_names.push(&img.class);
+                    (class_names.len() - 1) as u32
+                }
+            })
+            .collect();
+        let candidates =
+            pool.install(|| find_candidates(dense_embeddings, hashes, &class_ids, cross_class, thresholds));
+        on_progress(Progress { phase: Phase::Compare, done: 1, total: 1, last: None });
+        let compare_ms = ms_since(t_compare);
+
+        // Group.
+        let t_group = Instant::now();
+        on_progress(Progress { phase: Phase::Group, done: 0, total: 1, last: None });
+        let groups: Vec<Group> = group(images.len(), &candidates)
+            .into_iter()
+            .enumerate()
+            .map(|(id, members)| {
+                let mut classes: Vec<String> = members.iter().map(|&m| images[m].class.clone()).collect();
+                classes.sort();
+                classes.dedup();
+                let mut pairs = Vec::new();
+                for (k, &a) in members.iter().enumerate() {
+                    for &b in &members[k + 1..] {
+                        pairs.push(PairScore {
+                            a,
+                            b,
+                            cosine: cosine(&dense_embeddings[a], &dense_embeddings[b]),
+                            hamming: hamming(hashes[a], hashes[b]),
+                        });
+                    }
+                }
+                Group { id, cross_class: classes.len() > 1, classes, members, pairs }
+            })
+            .collect();
+        on_progress(Progress { phase: Phase::Group, done: 1, total: 1, last: None });
+        let group_ms = ms_since(t_group);
+
+        Ok(RunReport {
+            report_version: REPORT_VERSION,
+            tampi_version: env!("CARGO_PKG_VERSION").to_string(),
+            model_id: self.model_id.clone(),
+            root: self.root.to_string_lossy().into_owned(),
+            settings: RunSettings { thresholds, cross_class, mode: self.mode, classes: self.included.clone() },
+            classes: self.classes.clone(),
+            images: self.images.clone(),
+            groups,
+            skipped: self.skipped.clone(),
+            timings_ms: Timings {
+                scan: self.scan_ms,
+                encode: self.encode_ms,
+                compare: compare_ms,
+                group: group_ms,
+                total: self.scan_ms + self.encode_ms + compare_ms + group_ms,
+            },
+        })
+    }
+}
+
+/// Run the whole M0 pipeline over `config.root`: [`extract`], then compare and group.
+/// Setting `cancel` returns [`Error::Cancelled`].
+pub fn run(
+    config: &RunConfig,
+    encoder: &mut dyn Encoder,
+    on_progress: &dyn Fn(Progress),
+    cancel: &AtomicBool,
+) -> Result<RunReport> {
+    let t_total = Instant::now();
+    let extracted = extract(config, encoder, on_progress, cancel, &AtomicBool::new(false))?;
+    let mut report = extracted.report(config.thresholds, config.cross_class, on_progress)?;
+    report.timings_ms.total = ms_since(t_total);
+    Ok(report)
 }
 
 #[cfg(test)]
@@ -696,5 +752,40 @@ mod tests {
         );
         let n = std::thread::available_parallelism().unwrap().get();
         assert_eq!((Mode::Fast.worker_threads(), Mode::Fast.intra_threads(), Mode::Fast.batch_size()), (n, n, 8));
+    }
+
+    fn extract_grid(c: &RunConfig) -> Extracted {
+        extract(c, &mut GridEncoder, &|_| {}, &AtomicBool::new(false), &AtomicBool::new(false)).unwrap()
+    }
+
+    #[test]
+    fn extract_then_report_equals_run() {
+        let d = tempfile::tempdir().unwrap();
+        write_png(d.path(), "a/one.png", &img_a());
+        write_png(d.path(), "a/one_copy.png", &img_a());
+        write_png(d.path(), "a/two.png", &img_b());
+        write_png(d.path(), "a/three.png", &img_c());
+        write_png(d.path(), "a/three_copy.png", &img_c());
+        write_png(d.path(), "b/four.png", &img_a());
+        let c = cfg(d.path());
+        let mut a = run_grid(&c).unwrap();
+        let mut b = extract_grid(&c).report(c.thresholds, false, &|_| {}).unwrap();
+        a.timings_ms = Timings::default();
+        b.timings_ms = Timings::default();
+        assert_eq!(a, b);
+    }
+
+    #[test]
+    fn report_regroups_at_other_thresholds() {
+        let d = tempfile::tempdir().unwrap();
+        write_png(d.path(), "a/one.png", &img_a());
+        write_png(d.path(), "a/one_copy.png", &img_a());
+        write_png(d.path(), "a/two.png", &img_b());
+        let ex = extract_grid(&cfg(d.path()));
+        let strict = ex.report(Thresholds { embed: 2.0, hash: 0 }, false, &|_| {}).unwrap();
+        assert_eq!(groups_as_paths(&strict), vec![vec!["a/one.png", "a/one_copy.png"]]);
+        let loose = ex.report(Thresholds { embed: 2.0, hash: 64 }, false, &|_| {}).unwrap();
+        assert_eq!(loose.groups.len(), 1);
+        assert_eq!(loose.groups[0].members.len(), 3);
     }
 }
