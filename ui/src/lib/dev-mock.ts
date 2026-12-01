@@ -3,7 +3,8 @@
 import { mockConvertFileSrc, mockIPC } from '@tauri-apps/api/mocks'
 import type { ApplyResult, Dataset, Recent, Row, ScanProgress, Settings } from './api'
 
-// ?state=missing | nomodel (Home), desterr | noimages (Setup), slow | comparing | scanerr | reviewerr (Scanning): see docs/ui-evidence.md.
+// ?state=missing | nomodel (Home), desterr | noimages (Setup), slow | comparing | scanerr | reviewerr (Scanning),
+// empty | large | applyerr (Review): see docs/ui-evidence.md.
 const state = new URLSearchParams(location.search).get('state')
 
 const root = 'D:\\Datasets\\RiceLeafDiseaseBD\\Original images'
@@ -40,22 +41,33 @@ function all(): Recent[] { return [
 ] }
 
 // 6 look-alikes (embedding match, Hamming above t_hash) then 6 fingerprint matches (Hamming 0-4), plus 3 Check rows.
-const spec: [string, number, number, Row['action']][] = [
+// Group 1 holds two of the Check rows, so a Swap there makes them move ("2 more in this group now move").
+const spec: [string, number, number, Row['action'], number?][] = [
   ['Blast', 0.97, 22, 'move'], ['Brown spot', 0.971, 30, 'move'], ['Blast', 0.9725, 21, 'move'],
   ['Rice Tungro', 0.973, 10, 'move'], ['Rice Tungro', 0.976, 20, 'move'], ['Brown spot', 0.99, 6, 'move'],
   ['Sheath blight', 0.85, 4, 'move'], ['Rice Tungro', 0.9, 2, 'move'], ['Blast', 0.936, 3, 'move'],
   ['Brown spot', 0.95, 3, 'move'], ['Rice Tungro', 0.991, 1, 'move'], ['Healthy', 0.999, 0, 'move'],
-  ['Healthy', 0.93, 12, 'check'], ['Blast', 0.92, 9, 'check'], ['Bacterial blight', 0.94, 14, 'check'],
+  ['Brown spot', 0.93, 12, 'check', 1], ['Brown spot', 0.92, 9, 'check', 1], ['Bacterial blight', 0.94, 14, 'check'],
 ]
-const rowsFresh = (): Row[] =>
-  spec.map(([cls, cosine, hamming, action], i) => {
-    const rel = `${cls}/${cls}_${1000 + i * 7}.jpg`
-    const keeper = `${cls}/${cls}_${999 + i * 7}.jpg`
-    return { group_id: i, class: cls, action, rel_path: rel, keeper, cosine, hamming, file_size: 180_000 + i * 9_000, kept_back: false, src: '', keeper_src: '' }
-  })
+const row = (i: number, g: number, cls: string, cosine: number, hamming: number, action: Row['action'], keeperN = 999 + g * 7): Row => {
+  const rel = `${cls}/${cls}_${1000 + i * 7}.jpg`
+  const keeper = `${cls}/${cls}_${keeperN}.jpg`
+  return { group_id: g, class: cls, action, rel_path: rel, keeper, cosine, hamming, file_size: 180_000 + i * 9_000, kept_back: false, src: `${root}\\${rel}`, keeper_src: `${root}\\${keeper}` }
+}
+// ?state=large: a first-pass-sized list (1,759 pairs, a third of them look-alikes) for the scroll test.
+const big = (): Row[] => Array.from({ length: 1759 }, (_, i) => row(i, i, names[i % names.length], 0.85 + (i % 150) / 1000, i % 3 ? i % 5 : 20 + (i % 9), 'move', 5000 + i))
+function rowsFresh(sensitivity = settings.sensitivity): Row[] {
+  if (state === 'large') return big()
+  const all = spec.map(([cls, cosine, hamming, action, g], i) => row(i, g ?? i, cls, cosine, hamming, action))
+  // ?state=empty: nothing at Balanced or Strict, so Loose can be tried
+  if (state === 'empty') return sensitivity === 'loose' ? all : []
+  return sensitivity === 'strict' ? all.filter((r) => r.cosine >= 0.95) : all
+}
 let rows = rowsFresh()
+const swapped = new Map<number, Row[]>() // a group's rows before its swap: a second swap restores them
 
-const review = () => ({ root, dest: settings.dest, groups: rows.length, t_hash: 4, rows })
+const review = () => ({ root, dest: settings.dest, groups: new Set(rows.map((r) => r.group_id)).size, t_hash: 4, rows: rows.map((r) => ({ ...r })) })
+export const reviewData = review
 
 let paused = false
 let cancelled = false
@@ -110,17 +122,31 @@ export function installMock() {
       case 'review':
         // ?state=comparing holds Scanning in its Comparing phase; ?state=reviewerr fails it
         if (state === 'reviewerr') throw 'Could not group the images: out of memory.'
+        rows = rowsFresh(args.sensitivity)
+        swapped.clear()
         return new Promise((r) => setTimeout(() => r(review()), state === 'comparing' ? 600_000 : 800))
       case 'set_stays': {
-        const r = rows.find((x) => x.rel_path === args.rel_path)!
-        r.kept_back = args.on
+        const r = rows.find((x) => x.rel_path === args.rel_path)
+        if (!r || (args.on ? r.action !== 'move' : !r.kept_back)) throw `${args.rel_path} is not a pair you can change`
+        Object.assign(r, { kept_back: args.on, action: args.on ? 'check' : 'move' })
         return { ...r }
       }
       case 'swap': {
-        rows = rows.map((r) => (r.group_id === args.group_id ? { ...r, rel_path: args.new_keeper, keeper: r.rel_path } : r))
-        return rows.filter((r) => r.group_id === args.group_id)
+        // Like Rust: the chosen photo keeps, the old keeper moves, the group's Check rows now match directly and move; Keep both survives.
+        const g: number = args.group_id
+        const before = rows.filter((r) => r.group_id === g)
+        const old = before[0].keeper
+        const next = swapped.get(g) ?? before.map((r) => r.rel_path === args.new_keeper
+          ? { ...r, rel_path: old, keeper: args.new_keeper, src: r.keeper_src, keeper_src: r.src, action: 'move' as const, kept_back: false }
+          : { ...r, keeper: args.new_keeper, keeper_src: before.find((b) => b.rel_path === args.new_keeper)!.src, action: r.kept_back ? 'check' as const : 'move' as const })
+        if (swapped.has(g)) swapped.delete(g)
+        else swapped.set(g, before)
+        rows = [...rows.filter((r) => r.group_id !== g), ...next]
+        return next.map((r) => ({ ...r }))
       }
-      case 'apply': return result
+      case 'apply':
+        if (state === 'applyerr') throw 'Could not move Blast/Blast_1000.jpg: the file is open in another program. 3 files were moved before this error.'
+        return new Promise((r) => setTimeout(() => r(result), 600)) // long enough to see "Moving…"
       case 'undo': return { restored: result.moved, skipped: [] }
       default: throw new Error(`mock: no command ${cmd}`)
     }

@@ -3,6 +3,7 @@
   import Home from './screens/Home.svelte'
   import Setup from './screens/Setup.svelte'
   import Scanning from './screens/Scanning.svelte'
+  import Review from './screens/Review.svelte'
   import { resetFor } from './lib/setup'
 
   type Screen = 'home' | 'setup' | 'scanning' | 'review' | 'done'
@@ -12,9 +13,11 @@
   let dataset = $state<Dataset | null>(null)
   let settings = $state<Settings>({ classes: [], sensitivity: 'balanced', keep: 'resolution', mode: 'fast', dest: '' })
   let result = $state<ApplyResult | null>(null)
-  let reviewData = $state<ReviewData | null>(null) // Review (Task 12) reads it
+  let reviewData = $state<ReviewData | null>(null) // set by Scanning, read by Review
+  let changes = $state(0) // Review's unapplied edits; the close-window prompt (Task 13) asks when above 0
+  let dest = $state('') // where a move went: Done's Undo needs it even when the move failed part-way
   let homeReady = $state(false)
-  // One plain line for the Setup footer; later screens hand a scan or review error back through it.
+  // One plain line: a scan or review error for the Setup footer, or a failed move for Done.
   let error = $state('')
   let Kit = $state<typeof import('./dev/Kit.svelte').default | null>(null)
 
@@ -32,7 +35,7 @@
     if (q === 'kit') import('./dev/Kit.svelte').then((m) => (Kit = m.default))
     else if (q)
       import('./lib/dev-mock').then((m) => {
-        ;[dataset, settings, result, screen] = [m.dataset, m.settings, m.result, q as Screen]
+        ;[dataset, settings, result, reviewData, screen] = [m.dataset, m.settings, m.result, m.reviewData(), q as Screen]
         if (new URLSearchParams(location.search).get('state') === 'footererr') error = 'Could not start the scan: the model failed to load.'
       })
   }
@@ -41,13 +44,18 @@
 {#if Kit}
   <Kit />
 {:else}
-  <main class="body" data-screen={screen} data-ready={(screen === 'home' ? homeReady : dataset && result) ? '' : undefined}>
+  <main class="body" data-screen={screen} data-ready={(screen === 'home' ? homeReady : screen === 'review' ? reviewData : dataset && result) ? '' : undefined}>
     {#if screen === 'home'}
       <Home onopen={opened} bind:ready={homeReady} />
     {:else if screen === 'setup' && dataset}
       <Setup {dataset} bind:settings {error} onback={() => (screen = 'home')} onscan={() => { error = ''; screen = 'scanning' }} />
     {:else if screen === 'scanning' && dataset}
       <Scanning {dataset} {settings} oncancel={() => (screen = 'setup')} ondone={(d) => { reviewData = d; screen = 'review' }} onerror={(m) => { error = m; screen = 'setup' }} />
+    {:else if screen === 'review' && dataset && reviewData}
+      <Review {dataset} data={reviewData} bind:settings bind:changes
+        onback={() => { changes = 0; screen = 'setup' }}
+        onmoved={(r) => { changes = 0; result = r; dest = r.dest; error = ''; screen = 'done' }}
+        onfailed={(m) => { changes = 0; result = null; dest = reviewData!.dest; error = m; screen = 'done' }} />
     {/if}
   </main>
 {/if}
