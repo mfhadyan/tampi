@@ -62,7 +62,7 @@ pub struct ModelStatus {
     pub found: bool,
 }
 
-#[tauri::command]
+#[tauri::command(rename_all = "snake_case")]
 pub async fn start_scan(
     app: AppHandle,
     config: ScanConfig,
@@ -94,43 +94,43 @@ pub async fn start_scan(
     .await
 }
 
-#[tauri::command]
+#[tauri::command(rename_all = "snake_case")]
 pub fn pause_scan(s: State<Session>) {
     s.pause.store(true, Ordering::SeqCst);
 }
 
-#[tauri::command]
+#[tauri::command(rename_all = "snake_case")]
 pub fn resume_scan(s: State<Session>) {
     s.pause.store(false, Ordering::SeqCst);
 }
 
-#[tauri::command]
+#[tauri::command(rename_all = "snake_case")]
 pub fn cancel_scan(s: State<Session>) {
     s.cancel.store(true, Ordering::SeqCst);
     // A paused scan only sees the cancel once it runs again.
     s.pause.store(false, Ordering::SeqCst);
 }
 
-#[tauri::command]
+#[tauri::command(rename_all = "snake_case")]
 pub async fn review(app: AppHandle, sensitivity: Sensitivity, keep: KeepRule, dest: String) -> CmdResult<ReviewData> {
     blocking(app, move |s| s.review(sensitivity, keep, &PathBuf::from(dest))).await
 }
 
-#[tauri::command]
+#[tauri::command(rename_all = "snake_case")]
 pub fn set_stays(s: State<Session>, rel_path: String, on: bool) -> CmdResult<RowView> {
     let mut guard = lock(&s.review);
     let review = guard.as_mut().ok_or("no review is open")?;
     plain(review.set_stays(&rel_path, on))
 }
 
-#[tauri::command]
+#[tauri::command(rename_all = "snake_case")]
 pub fn swap(s: State<Session>, group_id: usize, new_keeper: String) -> CmdResult<Vec<RowView>> {
     let mut guard = lock(&s.review);
     let review = guard.as_mut().ok_or("no review is open")?;
     plain(review.swap(group_id, &new_keeper))
 }
 
-#[tauri::command]
+#[tauri::command(rename_all = "snake_case")]
 pub async fn apply(app: AppHandle) -> CmdResult<ApplyResult> {
     blocking(app, |s| {
         let total = lock(&s.extracted).as_ref().map_or(0, |e| e.classes.iter().map(|c| c.image_count).sum());
@@ -139,12 +139,12 @@ pub async fn apply(app: AppHandle) -> CmdResult<ApplyResult> {
     .await
 }
 
-#[tauri::command]
+#[tauri::command(rename_all = "snake_case")]
 pub async fn undo(app: AppHandle, dest: String) -> CmdResult<UndoResult> {
     blocking(app, move |_| Session::undo_dest(&PathBuf::from(dest))).await
 }
 
-#[tauri::command]
+#[tauri::command(rename_all = "snake_case")]
 pub fn model() -> ModelStatus {
     let path = model_path();
     ModelStatus { found: path.is_file(), path: path.to_string_lossy().into_owned() }
