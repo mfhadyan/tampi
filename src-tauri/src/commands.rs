@@ -204,3 +204,34 @@ pub fn open_path(app: AppHandle, path: String) -> CmdResult<()> {
     }
     app.opener().open_path(&path, None::<&str>).map_err(|e| format!("cannot open {path}: {e}"))
 }
+
+/// Debug builds only: the UI's evidence checks write their JSON to `<workspace>/target/ui-evidence/`.
+/// The name must be a plain file name; nothing is ever deleted.
+#[cfg(debug_assertions)]
+#[tauri::command(rename_all = "snake_case")]
+pub fn save_evidence(name: String, json: String) -> CmdResult<String> {
+    if name.is_empty() || name.contains(['/', '\\']) || name.contains("..") {
+        return Err(format!("{name:?} is not a plain file name"));
+    }
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .parent()
+        .ok_or("no workspace folder")?
+        .join("target")
+        .join("ui-evidence");
+    std::fs::create_dir_all(&dir).map_err(|e| format!("cannot create {}: {e}", dir.display()))?;
+    let file = dir.join(&name);
+    std::fs::write(&file, json).map_err(|e| format!("cannot write {}: {e}", file.display()))?;
+    Ok(file.to_string_lossy().into_owned())
+}
+
+#[cfg(all(test, debug_assertions))]
+mod evidence_tests {
+    use super::save_evidence;
+
+    #[test]
+    fn refuses_names_with_path_separators() {
+        for bad in ["", "a/b.json", "a\\b.json", "../x.json", ".."] {
+            assert!(save_evidence(bad.into(), "{}".into()).is_err(), "{bad:?}");
+        }
+    }
+}

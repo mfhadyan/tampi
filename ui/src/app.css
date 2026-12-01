@@ -1,14 +1,14 @@
 :root{
   color-scheme:light dark;
   --bg:#efede8; --win:#f8f7f4; --surface:#ffffff; --ink:#1d1c1a; --muted:#5f5c56; --faint:#c9c5bd;
-  --line:#dedad2; --chrome:#e9e6e0; --accent:#9a5d0c; --accent-soft:#f6ead6; --keep:#256036; --keep-soft:#e1eee4;
+  --line:#dedad2; --edge:#85827a; --chrome:#e9e6e0; --accent:#955a0b; --accent-soft:#f6ead6; --keep:#256036; --keep-soft:#e1eee4;
   --stay:#5f5c56; --focus:#1f5fbf; --r:8px; --r-sm:6px; --ctl:264px;
   --shadow:0 1px 2px rgba(0,0,0,.05),0 8px 30px rgba(0,0,0,.08);
   font-family:"Segoe UI Variable Text","Segoe UI",system-ui,-apple-system,sans-serif; color:var(--ink); background:var(--bg);
 }
 @media (prefers-color-scheme:dark){:root{
   --bg:#0e0e0d; --win:#161614; --surface:#1f1f1d; --ink:#ecebe6; --muted:#b3b0a8; --faint:#4a4844;
-  --line:#33322e; --chrome:#121211; --accent:#e8ab48; --accent-soft:#3a2c14; --keep:#86c997; --keep-soft:#1b2c20;
+  --line:#33322e; --edge:#7a7873; --chrome:#121211; --accent:#e8ab48; --accent-soft:#3a2c14; --keep:#86c997; --keep-soft:#1b2c20;
   --stay:#b3b0a8; --focus:#7fb0ff; --shadow:0 1px 2px rgba(0,0,0,.4),0 10px 30px rgba(0,0,0,.5);
 }}
 *{box-sizing:border-box} html,body{height:100%} body{margin:0;background:var(--bg)}
@@ -18,12 +18,12 @@
 .btn:active{translate:0 1px} :is(.btn,.info,input,select):focus-visible{outline:3px solid var(--focus);outline-offset:2px}
 .primary{background:var(--ink);color:var(--win)} .primary:hover{background:var(--ink)}
 @supports (background:color-mix(in oklab,red,blue)){.primary:hover{background:color-mix(in oklab,var(--ink) 82%,var(--accent))}}
-.secondary{background:var(--surface);border-color:var(--line);color:var(--ink)} .secondary:hover{border-color:var(--muted)}
+.secondary{background:var(--surface);border-color:var(--edge);color:var(--ink)} .secondary:hover{border-color:var(--muted)}
 .ghost{background:none;color:var(--muted)} .ghost:hover{color:var(--ink);background:var(--surface)}
 .sm{min-height:30px;padding:0 12px;font-size:13px}
 .kbd{font:11px/1 ui-monospace,Consolas,monospace;border:1px solid var(--line);border-bottom-width:2px;border-radius:4px;padding:3px 6px;color:var(--muted);background:var(--surface)}
 /* segmented control = a radio group; every segment the same width */
-.seg{display:inline-grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:2px;padding:2px;margin:0;border:1px solid var(--line);border-radius:var(--r-sm);background:var(--surface);min-inline-size:0}
+.seg{display:inline-grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:2px;padding:2px;margin:0;border:1px solid var(--edge);border-radius:var(--r-sm);background:var(--surface);min-inline-size:0}
 .seg legend{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
 .seg label{display:flex;align-items:center;justify-content:center;min-height:30px;padding:0 12px;border-radius:4px;font-size:13px;color:var(--muted);cursor:pointer;white-space:nowrap;position:relative}
 .seg input{position:absolute;clip-path:inset(50%);width:1px;height:1px;margin:0;opacity:0}
@@ -32,20 +32,22 @@
 .seg label:has(input:focus-visible){outline:3px solid var(--focus);outline-offset:1px}
 .ctl-w{width:var(--ctl)}
 /* select + folder field share the control width */
-.select{appearance:none;font:inherit;font-size:14px;color:var(--ink);background:var(--surface) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23888' stroke-width='1.5'/%3E%3C/svg%3E") no-repeat right 12px center;border:1px solid var(--line);border-radius:var(--r-sm);min-height:36px;padding:0 32px 0 12px;width:var(--ctl);cursor:pointer}
+.select{appearance:none;font:inherit;font-size:14px;color:var(--ink);background:var(--surface) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23888' stroke-width='1.5'/%3E%3C/svg%3E") no-repeat right 12px center;border:1px solid var(--edge);border-radius:var(--r-sm);min-height:36px;padding:0 32px 0 12px;width:var(--ctl);cursor:pointer}
 .folder{display:flex;align-items:center;gap:8px;width:var(--ctl)}
-.folder span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:14px;border:1px solid var(--line);border-radius:var(--r-sm);min-height:36px;display:flex;align-items:center;padding:0 12px;background:var(--surface)}
+.folder span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:14px;border:1px solid var(--edge);border-radius:var(--r-sm);min-height:36px;display:flex;align-items:center;padding:0 12px;background:var(--surface)}
 /* tooltip: info button, shows on hover and keyboard focus, Esc hides, hoverable */
 .lab{display:inline-flex;align-items:center;gap:6px}
 .tipw{position:relative;display:inline-flex}
-.info{width:20px;height:20px;border-radius:50%;border:1px solid var(--line);background:var(--surface);color:var(--muted);font:600 11px/1 Georgia,serif;font-style:italic;cursor:help;display:inline-grid;place-items:center;padding:0}
-.info:hover{color:var(--ink);border-color:var(--muted)}
+/* 30px target; the visible 20px ring is ::before so the button itself meets the target size */
+.info{position:relative;isolation:isolate;width:30px;height:30px;margin:-5px;border:0;border-radius:50%;background:none;color:var(--muted);font:600 11px/1 Georgia,serif;font-style:italic;cursor:help;display:inline-grid;place-items:center;padding:0}
+.info::before{content:"";position:absolute;inset:5px;z-index:-1;border:1px solid var(--edge);border-radius:50%;background:var(--surface)}
+.info:hover{color:var(--ink)} .info:hover::before{border-color:var(--muted)} .info:focus-visible{outline-offset:-2px}
 /* top-layer tooltip (popover): never clipped by a scrolling panel; placed above, flips below near an edge */
 .tip{z-index:1000;position:fixed;inset:auto;margin:0;border:0;overflow:visible;width:max-content;max-width:280px;background:var(--ink);color:var(--win);font-size:13px;line-height:1.45;padding:9px 12px;border-radius:var(--r-sm);box-shadow:var(--shadow);font-weight:400;text-align:left;white-space:normal}
 .tip:not(.open){display:none}
 .tip::after{content:"";position:absolute;left:var(--ax,50%);top:100%;translate:-50% 0;border:6px solid transparent;border-top-color:var(--ink)}
 .tip.below::after{top:auto;bottom:100%;border-top-color:transparent;border-bottom-color:var(--ink)}
-@media (prefers-reduced-motion:reduce){.tip,.btn{transition:none}}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{transition:none !important;animation:none !important}}
 .num{font-variant-numeric:tabular-nums}
 .foot{margin-top:auto;border-top:1px solid var(--line);padding:12px 20px;display:flex;align-items:center;gap:12px;border-radius:0 0 10px 10px}
 .hint{color:var(--muted);font-size:12px;display:flex;gap:16px;align-items:center}
@@ -114,3 +116,12 @@
 /* done */
 .done{flex:1;display:flex;flex-direction:column;justify-content:center;padding:48px 64px;gap:14px}
 .done .row2{display:flex;gap:10px;margin-top:10px}
+/* confirm dialog */
+.confirm{border:1px solid var(--edge);border-radius:var(--r);background:var(--surface);color:var(--ink);padding:24px;width:min(440px,calc(100vw - 32px));box-shadow:var(--shadow)}
+.confirm::backdrop{background:rgba(0,0,0,.45)}
+.confirm h2{font-size:18px;margin:0 0 8px} .confirm p{margin:0 0 20px;font-size:14px;color:var(--muted);line-height:1.5}
+.confirm .row2{display:flex;gap:10px;justify-content:flex-end}
+/* dev kit page */
+.kit{padding:24px;display:flex;flex-direction:column;gap:20px}
+.kit .panel{height:150px;overflow:auto;border:1px solid var(--line);border-radius:var(--r);padding:12px 16px;background:var(--surface)}
+.kit .row2{display:flex;gap:10px;align-items:center}

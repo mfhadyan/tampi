@@ -7,12 +7,10 @@ mod recent;
 mod review;
 mod session;
 
-fn main() {
-    tauri::Builder::default()
-        .plugin(tauri_plugin_dialog::init())
-        .plugin(tauri_plugin_opener::init())
-        .manage(session::Session::default())
-        .invoke_handler(tauri::generate_handler![
+/// The command list; debug builds add the UI evidence writer.
+macro_rules! handlers {
+    ($($extra:path),*) => {
+        tauri::generate_handler![
             commands::start_scan,
             commands::pause_scan,
             commands::resume_scan,
@@ -28,7 +26,19 @@ fn main() {
             commands::forget,
             commands::check_dest,
             commands::open_path,
-        ])
-        .run(tauri::generate_context!())
-        .expect("error while running Tampi");
+            $($extra),*
+        ]
+    };
+}
+
+fn main() {
+    let builder = tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_opener::init())
+        .manage(session::Session::default());
+    #[cfg(debug_assertions)]
+    let builder = builder.invoke_handler(handlers!(commands::save_evidence));
+    #[cfg(not(debug_assertions))]
+    let builder = builder.invoke_handler(handlers!());
+    builder.run(tauri::generate_context!()).expect("error while running Tampi");
 }
