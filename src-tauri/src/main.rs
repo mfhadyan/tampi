@@ -1,7 +1,9 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod commands;
+mod dataset;
 mod model;
+mod recent;
 mod review;
 mod session;
 
@@ -21,6 +23,11 @@ fn main() {
             commands::apply,
             commands::undo,
             commands::model,
+            commands::open_dataset,
+            commands::recent,
+            commands::forget,
+            commands::check_dest,
+            commands::open_path,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Tampi");

@@ -13,8 +13,11 @@ use tampi_core::presets::Sensitivity;
 use tampi_core::{Error, Result};
 use tauri::ipc::Channel;
 use tauri::{AppHandle, Manager, State};
+use tauri_plugin_opener::OpenerExt;
 
+use crate::dataset::{Dataset, absolute, describe};
 use crate::model::model_path;
+use crate::recent::{self, Recent};
 use crate::review::RowView;
 use crate::session::{ApplyResult, ReviewData, Session, UndoResult, lock};
 
@@ -148,4 +151,56 @@ pub async fn undo(app: AppHandle, dest: String) -> CmdResult<UndoResult> {
 pub fn model() -> ModelStatus {
     let path = model_path();
     ModelStatus { found: path.is_file(), path: path.to_string_lossy().into_owned() }
+}
+
+fn recent_file(app: &AppHandle) -> CmdResult<PathBuf> {
+    Ok(app.path().app_config_dir().map_err(|e| e.to_string())?.join("recent.json"))
+}
+
+/// The asset scope only ever covers folders the user opened.
+fn allow(app: &AppHandle, root: &str) {
+    let _ = app.asset_protocol_scope().allow_directory(root, true);
+}
+
+#[tauri::command(rename_all = "snake_case")]
+pub async fn open_dataset(app: AppHandle, root: String) -> CmdResult<Dataset> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let ds = plain(describe(&PathBuf::from(root)))?;
+        allow(&app, &ds.root);
+        let file = recent_file(&app)?;
+        let list = recent::remember(recent::load(&file), Recent::from(&ds));
+        // The dataset is open either way; a recent list that cannot be saved is not worth failing for.
+        let _ = recent::save(&file, &list);
+        Ok(ds)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command(rename_all = "snake_case")]
+pub fn recent(app: AppHandle) -> CmdResult<Vec<Recent>> {
+    let list = recent::load(&recent_file(&app)?);
+    list.iter().filter(|r| !r.missing).for_each(|r| allow(&app, &r.root));
+    Ok(list)
+}
+
+#[tauri::command(rename_all = "snake_case")]
+pub fn forget(app: AppHandle, root: String) -> CmdResult<Vec<Recent>> {
+    let file = recent_file(&app)?;
+    let list = recent::forget(recent::load(&file), &root);
+    recent::save(&file, &list).map_err(|e| format!("cannot save {}: {e}", file.display()))?;
+    Ok(list)
+}
+
+#[tauri::command(rename_all = "snake_case")]
+pub fn check_dest(root: String, dest: String) -> CmdResult<()> {
+    plain(absolute(&PathBuf::from(root)).and_then(|r| tampi_core::fsutil::check_destination(&r, &PathBuf::from(dest))))
+}
+
+#[tauri::command(rename_all = "snake_case")]
+pub fn open_path(app: AppHandle, path: String) -> CmdResult<()> {
+    if !std::path::Path::new(&path).is_dir() {
+        return Err(format!("{path} is not a folder"));
+    }
+    app.opener().open_path(&path, None::<&str>).map_err(|e| format!("cannot open {path}: {e}"))
 }
