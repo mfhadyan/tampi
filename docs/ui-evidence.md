@@ -16,27 +16,33 @@ Numbers only. No screenshots of real photos are committed.
 
 `?screen=kit`: Info at the top edge, at the right edge, at the bottom edge and inside a scrolling panel; two Segmented controls; a select; a folder field; buttons, tags and a Confirm dialog.
 
-Chromium: the browser pane (Chrome 156, device pixel ratio 1.25). Each cell is the result in the four runs: 1440x900 light, 1440x900 dark, 1024x700 light, 1024x700 dark.
+Chromium: the browser pane (Chrome 156, device pixel ratio 1.25). Each cell is the result in the four runs: 1440x900 light, 1440x900 dark, 1024x700 light, 1024x700 dark. The number in brackets is how many elements the check measured (the same in all four runs unless two are given). A check that measures nothing does not pass; one with no subject on a screen (no tips, no segmented control, no `.field`) reports `applies: false` and does not pass either. The run is good when `ok` is true: every check passed or does not apply.
 
 | Check | Chromium (pane) | WebView2 | WKWebView |
 |---|---|---|---|
-| segments (equal segment widths, within 1px) | pass x4 | Task 14 | Task 14 |
-| controls (four `.field` controls: same left edge, 264 +/- 1px) | pass x4 | Task 14 | Task 14 |
-| nowrap (labels, buttons, tags, headings on one line) | pass x4 | Task 14 | Task 14 |
-| sizes (targets >= 30px, buttons and selects >= 36px) | pass x4 (buttons 36px, info 30px, segments 30px) | Task 14 | Task 14 |
-| contrast-text (>= 4.5:1, 3:1 large) | pass x4 (lowest 4.72 light, 6.68 dark) | Task 14 | Task 14 |
-| contrast-edges (control borders >= 3:1) | pass x4 (3.28 light, 4.38 dark) | Task 14 | Task 14 |
-| tooltips (hover, focus, Esc, in view, not covered, hoverable; 12 tips) | pass x4 | Task 14 | Task 14 |
-| motion (reduced-motion rule) | pass x4 | Task 14 | Task 14 |
-| layout (no horizontal scroll) | pass x4 | Task 14 | Task 14 |
+| segments (equal segment widths, within 1px) | pass x4 [2 fieldsets] | Task 14 | Task 14 |
+| controls (four `.field` controls: same left edge, 264 +/- 1px) | pass x4 [4 fields] | Task 14 | Task 14 |
+| nowrap (labels, buttons, tags, headings on one line) | pass x4 [26 elements] | Task 14 | Task 14 |
+| sizes (targets >= 30px, buttons and selects >= 36px) | pass x4 (buttons 36px, info 30px, segments 30px) [25 elements] | Task 14 | Task 14 |
+| contrast-text (>= 4.5:1, 3:1 large) | pass x4 (lowest 4.72 light, 6.68 dark) [42-43 text elements, colours read through alpha, oklab, lab and display-p3] | Task 14 | Task 14 |
+| contrast-edges (control borders >= 3:1) | pass x4 (3.28 light, 4.38 dark) [17 elements] | Task 14 | Task 14 |
+| tooltips (hover, focus, Esc, in view, not covered, hoverable; 12 tips) | pass x4 [12 tips; also 9 gap points each] | Task 14 | Task 14 |
+| motion (reduced-motion rule) | pass x4 [1 rule] | Task 14 | Task 14 |
+| layout (no horizontal scroll) | pass x4 [1 page] | Task 14 | Task 14 |
 
 Tab walk (real key presses, 1440x900 dark and light): 19 stops. Info buttons (11), both segmented groups (2, outline drawn on the label), the select, the three buttons, the bottom Info, then wrap. Every stop has a solid outline of 3 device pixels (`2.4px` at device pixel ratio 1.25, which is 3px floored to whole device pixels); every open tip lay inside the window.
 
 The `tooltips` run in a pane that does not hold keyboard focus dispatches focus and blur events itself (the result then carries a `note`). The numbers above are from runs where the page had real focus, so those events were native.
 
+Hoverable tooltip (real pointer, 1440x900 light): hover over the bottom-edge button, then a point in the 10px gap beside the arrow, then a point in the tip: the tip stayed open at each step, and closed when the pointer moved away. Without the transparent bridge (`.tip::before`) the `tooltips` check fails 72 gap points; with it, none.
+
+Focus ring on a segmented control (real Tab press): the clipped radio reports no outline, so `focused()` measures its label (solid 2.4px). With the label rule removed it reports `none` and fails.
+
 Confirm dialog (real clicks and keys): Esc resolves false, Cancel resolves false, the confirm button resolves true, three opens in a row.
 
 Teeth: with `.lab` allowed to wrap and `.btn` min-height cut to 20px, `nowrap` and `sizes` fail and name the elements. With `--edge` set back to `--line`, `contrast-edges` fails on every control (see below).
+
+Empty screens (`?screen=home`, before Task 9): `ok` is false (nowrap, sizes and contrast-text measured 0; segments, controls, contrast-edges and tooltips do not apply). Only motion and layout pass.
 
 ## Home, Setup, Scanning, Review, Done
 
@@ -89,3 +95,5 @@ For the owner: each change below altered the approved mockup a little because a 
 3. **The info button is a 30px target, not 20px.** The rule is that every button is at least 30px tall. The visible ring is still 20px; the button is 30px with a -5px margin, so layout does not move. The focus outline is drawn just outside the ring.
 4. **"3px focus outline" is measured in device pixels.** Chromium floors outline widths to whole device pixels: 3px at device pixel ratio 1.25 renders 2.4px (3 device pixels). `focused()` passes a stop when the outline is solid and at least `floor(3 x ratio) / ratio` px wide. The CSS stays 3px.
 5. **A tooltip follows its button when focus scrolls it into view, not closes.** The mockup hid every tip on any scroll, so Tab into a button inside a scrolling panel opened the tip and the browser's scroll-into-view closed it. Scrolling still closes a tip the pointer opened.
+6. **Tooltip gap is bridged.** The tip sits 10px from the button and only its 12px arrow joined them, so a pointer crossing the gap left `.tipw` and closed the tip. A transparent `.tip::before` now spans the gap, above or below. No visual change.
+7. **Segmented controls show the focus ring on the label only.** The clipped radio also matched the generic outline rule, so a Tab walk could pass on an invisible element. `.seg input:focus-visible` has no outline now.
