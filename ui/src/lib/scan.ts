@@ -17,3 +17,6 @@ export const needsConfirm = (activeElapsedMs: number) => activeElapsedMs > 10_00
 
 export const phaseLabel = (phase: Phase, comparing: boolean) =>
   comparing || phase === 'compare' || phase === 'group' ? 'Comparing' : phase === 'scan' ? 'Finding images' : 'Reading images'
+
+/** Where a finished scan or review goes: Stop wins over a result that arrived while its dialog was open. */
+export const afterScan = (cancelled: boolean, gone: boolean) => (gone ? 'stay' : cancelled ? 'cancel' : 'review')

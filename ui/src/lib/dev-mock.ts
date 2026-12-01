@@ -68,6 +68,12 @@ function progress(on: unknown, p: ScanProgress, index: number) {
 export function installMock() {
   ;(window as any).__TAMPI_MOCK__ = true // mockIPC fakes __TAURI_INTERNALS__; evidence needs to tell it from the real app
   mockConvertFileSrc('windows')
+  // No photos in dev: every path resolves to a flat placeholder whose colour comes from the path.
+  ;(window as any).__TAURI_INTERNALS__.convertFileSrc = (p: string) => {
+    let h = 0
+    for (const c of p) h = (h * 31 + c.charCodeAt(0)) % 360
+    return `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="84" height="84"><rect width="84" height="84" fill="hsl(${h} 45% 55%)"/></svg>`)}`
+  }
   mockIPC((cmd, args: any) => {
     switch (cmd) {
       case 'model': return { path: 'models/dinov3-vits16.onnx', found: state !== 'nomodel' }
@@ -92,7 +98,7 @@ export function installMock() {
             n += step
             const i = n / step
             const cls = names[i % names.length]
-            progress(args.on_progress, { phase: 'encode', done: Math.min(total, n), total, last: `${root}\${cls}\${cls}_${1000 + i}.jpg` }, i - 1)
+            progress(args.on_progress, { phase: 'encode', done: Math.min(total, n), total, last: `${root}\\${cls}\\${cls}_${1000 + i}.jpg` }, i - 1)
             if (n >= total) { clearInterval(t); rows = rowsFresh(); resolve({ images: total, skipped: 0 }) }
           }, 250)
         })

@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { activeMs, needsConfirm, phaseLabel, pushLast } from './scan'
+import { activeMs, afterScan, needsConfirm, phaseLabel, pushLast } from './scan'
 
 test('strip keeps the last 7 distinct paths, newest last', () => {
   let s: string[] = []
@@ -27,4 +27,11 @@ test('phase label', () => {
   expect(phaseLabel('encode', false)).toBe('Reading images')
   expect(phaseLabel('encode', true)).toBe('Comparing')
   expect(phaseLabel('compare', false)).toBe('Comparing')
+})
+
+test('a confirmed Stop beats a result that arrived meanwhile', () => {
+  expect(afterScan(false, false)).toBe('review')
+  expect(afterScan(true, false)).toBe('cancel')
+  expect(afterScan(false, true)).toBe('stay')
+  expect(afterScan(true, true)).toBe('stay')
 })

@@ -100,6 +100,8 @@ Comparing has both footer buttons disabled (nothing to pause or cancel once extr
 
 Measured by hand in the same runs (WCAG 1.4.11, 3:1): progress fill on its track 4.02 (light) and 6.32 (dark); fill on the window 4.79 and 9.52; the accent outline on the newest strip image on the window 4.79 and 9.52. No horizontal scroll (`scrollWidth` = `innerWidth`) in any run.
 
+Fix round 1 (2026-12-01): the numbers above first ran with a strip of unloaded images (the mock's `last` path had an escaped `$`, so no thumbnail loaded, and the accent outline was measured on broken images). The mock now serves a flat placeholder per path, and all four runs were repeated for Scanning, Scanning paused and the Cancel dialog: identical results, every check pass x4, `ok: true`. With the strip filled: 7 images, 7 distinct sources, all loaded (`naturalWidth > 0`), the first 6 at opacity 0.6 and the newest, last in the row, at opacity 1 with a 2px accent outline; fill and outline contrast unchanged (4.79 light, 9.52 dark).
+
 Tab walk (real key presses, 1440x900 dark): Cancel, Pause (2 stops, then focus leaves the page), both solid 2.4px (3 device pixels). With the Cancel dialog open (after more than 10 s): focus starts on Keep scanning (the safe choice), Tab goes to Stop, both solid 2.4px; Esc keeps scanning and focus returns to Cancel.
 
 ## Data

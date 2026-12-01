@@ -2,7 +2,7 @@
   import { onMount } from 'svelte'
   import { cancelScan, imageUrl, pauseScan, resumeScan, review, startScan, type Dataset, type Phase, type ReviewData, type Settings } from '../lib/api'
   import { count, timeLeft } from '../lib/format'
-  import { activeMs, needsConfirm, phaseLabel, pushLast } from '../lib/scan'
+  import { activeMs, afterScan, needsConfirm, phaseLabel, pushLast } from '../lib/scan'
   import { selectedImages } from '../lib/setup'
   import Confirm from '../components/Confirm.svelte'
 
@@ -30,6 +30,8 @@
     return () => (gone = true)
   })
 
+  const oneLine = (e: unknown) => String(e).split('\n')[0]
+
   async function run() {
     try {
       await startScan({ root: dataset.root, classes: settings.classes, mode: settings.mode }, (p) => {
@@ -39,34 +41,52 @@
         strip = pushLast(strip, p.last)
         left = p.phase === 'encode' ? timeLeft(active(), p.done, p.total) : null
       })
-      if (cancelled) return gone || oncancel()
+      const first = afterScan(cancelled, gone)
+      if (first !== 'review') return first === 'cancel' ? oncancel() : undefined
       comparing = true
       const data = await review(settings.sensitivity, settings.keep, settings.dest)
-      if (!gone) ondone(data)
+      const next = afterScan(cancelled, gone) // Stop may have been confirmed while this ran
+      if (next === 'review') ondone(data)
+      else if (next === 'cancel') oncancel()
     } catch (e) {
       if (gone) return
       if (cancelled || String(e) === 'cancelled') oncancel()
-      else onerror(String(e).split('\n')[0])
+      else onerror(oneLine(e))
     }
   }
 
+  // A failed pause, resume or cancel is not shown as done: the scan is stopped best-effort and Setup shows the error.
+  function failed(e: unknown) {
+    cancelScan().catch(() => {})
+    if (!gone) onerror(oneLine(e))
+  }
+
   async function togglePause() {
-    if (paused) {
-      pausedMs += Date.now() - pausedAt!
-      pausedAt = null
-      paused = false
-      await resumeScan()
-    } else {
-      pausedAt = Date.now()
-      paused = true
-      await pauseScan()
+    const now = Date.now()
+    try {
+      if (paused) {
+        await resumeScan()
+        pausedMs += now - pausedAt!
+        pausedAt = null
+        paused = false
+      } else {
+        await pauseScan()
+        pausedAt = now
+        paused = true
+      }
+    } catch (e) {
+      failed(e)
     }
   }
 
   async function cancel() {
     if (needsConfirm(active()) && !(await confirm.ask({ title: 'Stop scanning?', body: 'The images read so far are lost.', confirm: 'Stop', cancel: 'Keep scanning' }))) return
-    cancelled = true
-    await cancelScan()
+    try {
+      await cancelScan()
+      cancelled = true
+    } catch (e) {
+      failed(e)
+    }
   }
 </script>
 
