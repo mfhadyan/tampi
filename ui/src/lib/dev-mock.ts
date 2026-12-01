@@ -3,7 +3,7 @@
 import { mockConvertFileSrc, mockIPC } from '@tauri-apps/api/mocks'
 import type { ApplyResult, Dataset, Recent, Row, ScanProgress, Settings } from './api'
 
-// ?state=missing | nomodel (Home), desterr | noimages (Setup): see docs/ui-evidence.md.
+// ?state=missing | nomodel (Home), desterr | noimages (Setup), slow | comparing | scanerr | reviewerr (Scanning): see docs/ui-evidence.md.
 const state = new URLSearchParams(location.search).get('state')
 
 const root = 'D:\\Datasets\\RiceLeafDiseaseBD\\Original images'
@@ -57,6 +57,9 @@ let rows = rowsFresh()
 
 const review = () => ({ root, dest: settings.dest, groups: rows.length, t_hash: 4, rows })
 
+let paused = false
+let cancelled = false
+
 function progress(on: unknown, p: ScanProgress, index: number) {
   const id = typeof on === 'string' ? Number(on.split(':')[1]) : (on as { id: number }).id
   ;(window as any).__TAURI_INTERNALS__.runCallback(id, { index, message: p })
@@ -76,18 +79,32 @@ export function installMock() {
         if (state === 'desterr') throw `${args.dest} is inside ${args.root}. Choose a folder outside it.`
         return null
       case 'start_scan': {
+        // ~13 s by default, ~48 s with ?state=slow; honours pause, resume and cancel like the real scan
         const total = dataset.images
-        return new Promise((resolve) => {
-          let i = 0
+        const step = state === 'slow' ? 40 : 150
+        paused = cancelled = false
+        if (state === 'scanerr') throw 'Could not read the model: the file is damaged.'
+        return new Promise((resolve, reject) => {
+          let n = 0
           const t = setInterval(() => {
-            const phase = i < 8 ? 'encode' : 'compare'
-            progress(args.on_progress, { phase, done: Math.min(total, ++i * 600), total, last: '' }, i - 1)
-            if (i >= 8) { clearInterval(t); rows = rowsFresh(); resolve({ images: total, skipped: 0 }) }
+            if (cancelled) { clearInterval(t); reject('cancelled'); return }
+            if (paused) return
+            n += step
+            const i = n / step
+            const cls = names[i % names.length]
+            progress(args.on_progress, { phase: 'encode', done: Math.min(total, n), total, last: `${root}\${cls}\${cls}_${1000 + i}.jpg` }, i - 1)
+            if (n >= total) { clearInterval(t); rows = rowsFresh(); resolve({ images: total, skipped: 0 }) }
           }, 250)
         })
       }
-      case 'pause_scan': case 'resume_scan': case 'cancel_scan': case 'open_path': case 'save_evidence': return null
-      case 'review': return review()
+      case 'pause_scan': paused = true; return null
+      case 'resume_scan': paused = false; return null
+      case 'cancel_scan': cancelled = true; paused = false; return null
+      case 'open_path': case 'save_evidence': return null
+      case 'review':
+        // ?state=comparing holds Scanning in its Comparing phase; ?state=reviewerr fails it
+        if (state === 'reviewerr') throw 'Could not group the images: out of memory.'
+        return new Promise((r) => setTimeout(() => r(review()), state === 'comparing' ? 600_000 : 800))
       case 'set_stays': {
         const r = rows.find((x) => x.rel_path === args.rel_path)!
         r.kept_back = args.on

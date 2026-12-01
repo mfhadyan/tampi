@@ -83,6 +83,25 @@ Arrow keys on the radio groups (real key presses): Sensitivity Balanced -> Right
 
 The tooltips check ran in a pane without document focus (the result carries a note); the Tab walk above covers real focus.
 
+### Scanning (Task 10)
+
+`?screen=scanning&state=slow` (about 48 s of scan, so every state can be held), `?screen=scanning&state=comparing` (stays in Comparing), plus `scanerr` and `reviewerr` for the error paths. Chromium (browser pane, Chrome 156, device pixel ratio 1.25), each state in the four runs 1440x900 and 1024x700, light and dark. Every cell is pass x4 and every run had `ok: true`; `[n]` is how many elements were measured. `n/a` is a check with nothing to measure on this screen (segments, controls, tooltips).
+
+| Check | Scanning | Scanning, paused | Cancel dialog open | Comparing |
+|---|---|---|---|---|
+| nowrap | pass x4 [6] | pass x4 [6] | pass x4 [8] | pass x4 [5] |
+| sizes | pass x4 [4] | pass x4 [4] | pass x4 [8] | pass x4 [4] |
+| contrast-text | pass x4 [7] | pass x4 [7] | pass x4 [11] | pass x4 [4] |
+| contrast-edges | pass x4 [1] | pass x4 [1] | pass x4 [2] | pass x4 [1] |
+| motion | pass x4 [1] | pass x4 [1] | pass x4 [1] | pass x4 [1] |
+| layout | pass x4 [1] | pass x4 [1] | pass x4 [1] | pass x4 [1] |
+
+Comparing has both footer buttons disabled (nothing to pause or cancel once extraction is done), which is why `contrast-text` measures 4 there: disabled controls are exempt. The `nowrap` check now also measures `.big` and `.meta span`, so the counter and the meta line are in it.
+
+Measured by hand in the same runs (WCAG 1.4.11, 3:1): progress fill on its track 4.02 (light) and 6.32 (dark); fill on the window 4.79 and 9.52; the accent outline on the newest strip image on the window 4.79 and 9.52. No horizontal scroll (`scrollWidth` = `innerWidth`) in any run.
+
+Tab walk (real key presses, 1440x900 dark): Cancel, Pause (2 stops, then focus leaves the page), both solid 2.4px (3 device pixels). With the Cancel dialog open (after more than 10 s): focus starts on Keep scanning (the safe choice), Tab goes to Stop, both solid 2.4px; Esc keeps scanning and focus returns to Cancel.
+
 ## Data
 
 The measurements the design rests on (design, "Evidence", 2026-12-01).

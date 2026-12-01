@@ -1,7 +1,8 @@
 <script lang="ts">
-  import type { ApplyResult, Dataset, Settings } from './lib/api'
+  import type { ApplyResult, Dataset, ReviewData, Settings } from './lib/api'
   import Home from './screens/Home.svelte'
   import Setup from './screens/Setup.svelte'
+  import Scanning from './screens/Scanning.svelte'
   import { resetFor } from './lib/setup'
 
   type Screen = 'home' | 'setup' | 'scanning' | 'review' | 'done'
@@ -11,6 +12,7 @@
   let dataset = $state<Dataset | null>(null)
   let settings = $state<Settings>({ classes: [], sensitivity: 'balanced', keep: 'resolution', mode: 'fast', dest: '' })
   let result = $state<ApplyResult | null>(null)
+  let reviewData = $state<ReviewData | null>(null) // Review (Task 12) reads it
   let homeReady = $state(false)
   // One plain line for the Setup footer; later screens hand a scan or review error back through it.
   let error = $state('')
@@ -43,7 +45,9 @@
     {#if screen === 'home'}
       <Home onopen={opened} bind:ready={homeReady} />
     {:else if screen === 'setup' && dataset}
-      <Setup {dataset} bind:settings {error} onback={() => (screen = 'home')} onscan={() => (screen = 'scanning')} />
+      <Setup {dataset} bind:settings {error} onback={() => (screen = 'home')} onscan={() => { error = ''; screen = 'scanning' }} />
+    {:else if screen === 'scanning' && dataset}
+      <Scanning {dataset} {settings} oncancel={() => (screen = 'setup')} ondone={(d) => { reviewData = d; screen = 'review' }} onerror={(m) => { error = m; screen = 'setup' }} />
     {/if}
   </main>
 {/if}

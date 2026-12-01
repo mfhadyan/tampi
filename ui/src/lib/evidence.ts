@@ -191,7 +191,7 @@ function controls() {
 
 function nowrap() {
   const f: Failure[] = []
-  const sel = '.lab, .btn, .seg label, .tag, .h3, .side a, .side button, .recent .t'
+  const sel = '.lab, .btn, .seg label, .tag, .h3, .side a, .side button, .recent .t, .big, .meta span'
   const els = all(sel).filter(visible)
   for (const el of els) {
     const walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT)
