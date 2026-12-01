@@ -50,11 +50,35 @@ One table per screen, filled in by Tasks 9, 10, 12 and 13 with the same nine che
 
 | Screen | Checks | Chromium | WebView2 | WKWebView |
 |---|---|---|---|---|
-| Home | all nine | Task 9 | Task 14 | Task 14 |
-| Setup | all nine | Task 10 | Task 14 | Task 14 |
+| Home | all nine | Task 9 (below) | Task 14 | Task 14 |
+| Setup | all nine | Task 9 (below) | Task 14 | Task 14 |
 | Scanning | all nine | Task 12 | Task 14 | Task 14 |
 | Review | all nine, `.ph` >= 200px | Task 12 | Task 14 | Task 14 |
 | Done | all nine | Task 13 | Task 14 | Task 14 |
+
+### Home and Setup (Task 9)
+
+`?screen=home`, `?screen=home&state=missing` (a recent folder that is gone), `?screen=home&state=nomodel`, `?screen=setup`, `?screen=setup&state=desterr` (Change was clicked, the folder check refuses), `?screen=setup&state=noimages`. Chromium (browser pane, Chrome 156, device pixel ratio 1.25), each in the four runs 1440x900 and 1024x700, light and dark. Every cell is pass x4; `[n]` is how many elements the check measured (the same in all four runs). `applies: false` is a check with nothing to measure there; every run had `ok: true`.
+
+| Check | Home | Home, missing recent | Home, no model | Setup | Setup, destination error | Setup, no images |
+|---|---|---|---|---|---|---|
+| segments | n/a | n/a | n/a | pass x4 [2] | pass x4 [2] | pass x4 [2] |
+| controls (264 +/- 1px, one left edge) | n/a | n/a | n/a | pass x4 [4] | pass x4 [4] | pass x4 [4] |
+| nowrap | pass x4 [4] | pass x4 [7] | pass x4 [4] | pass x4 [15] | pass x4 [15] | pass x4 [15] |
+| sizes | pass x4 [4] | pass x4 [6] | pass x4 [4] | pass x4 [26] | pass x4 [26] | pass x4 [20] |
+| contrast-text | pass x4 [8] | pass x4 [9] | pass x4 [8] | pass x4 [37] | pass x4 [38] | pass x4 [25] |
+| contrast-edges (incl. `.drop`) | pass x4 [1] | pass x4 [1] | pass x4 [1] | pass x4 [10] | pass x4 [10] | pass x4 [10] |
+| tooltips | n/a | n/a | n/a | pass x4 [5 tips] | pass x4 [5 tips] | pass x4 [5 tips] |
+| motion | pass x4 [1] | pass x4 [1] | pass x4 [1] | pass x4 [1] | pass x4 [1] | pass x4 [1] |
+| layout | pass x4 [1] | pass x4 [1] | pass x4 [1] | pass x4 [1] | pass x4 [1] | pass x4 [1] |
+
+Disabled controls (Open folder without a model, Scan with 0 images, the Missing recent) are exempt from `contrast-text` by the check's design (WCAG 1.4.3 exempts inactive components). The Home drop-over state (`.drop.over`, accent border on `--accent-soft`) also passed all checks, run by adding the class by hand.
+
+Tab walk, Setup (real key presses, 1440x900 dark): 19 stops, every one solid 2.4px (3 device pixels at ratio 1.25): Classes info, Select all, None, six class checkboxes, then Sensitivity info, its radio group (outline on the checked label), Keep info, the select, Mode info, its radio group, Move to info, Change, then Back and Scan. Home, missing-recent state (1440x900 light): Open folder, the two live recents (the Missing one is disabled and skipped), Remove: 4 stops, all solid 2.4px.
+
+Arrow keys on the radio groups (real key presses): Sensitivity Balanced -> Right -> Loose, Left twice -> Strict; Mode Fast -> Right -> Background (the hint's estimate changes from about 11 min to about 19 min), Left -> Fast.
+
+The tooltips check ran in a pane without document focus (the result carries a note); the Tab walk above covers real focus.
 
 ## Data
 
@@ -97,3 +121,4 @@ For the owner: each change below altered the approved mockup a little because a 
 5. **A tooltip follows its button when focus scrolls it into view, not closes.** The mockup hid every tip on any scroll, so Tab into a button inside a scrolling panel opened the tip and the browser's scroll-into-view closed it. Scrolling still closes a tip the pointer opened.
 6. **Tooltip gap is bridged.** The tip sits 10px from the button and only its 12px arrow joined them, so a pointer crossing the gap left `.tipw` and closed the tip. A transparent `.tip::before` now spans the gap, above or below. No visual change.
 7. **Segmented controls show the focus ring on the label only.** The clipped radio also matched the generic outline rule, so a Tab walk could pass on an invisible element. `.seg input:focus-visible` has no outline now.
+8. **The Home drop zone's dashed border uses `--edge`, not `--line`.** It is a component edge (the border is what shows where to drop); `--line` measured about 1.4:1. `.drop` is now in the `contrast-edges` check.

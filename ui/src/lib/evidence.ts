@@ -245,7 +245,7 @@ function contrastText() {
 
 function contrastEdges() {
   const f: Failure[] = []
-  const els = all('select, .folder span, fieldset.seg, .btn.secondary, .info').filter(visible)
+  const els = all('select, .folder span, fieldset.seg, .btn.secondary, .info, .drop').filter(visible)
   for (const el of els) {
     try {
       // .info draws its ring on ::before so its button can be a 30px target

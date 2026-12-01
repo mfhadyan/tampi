@@ -3,11 +3,14 @@
 import { mockConvertFileSrc, mockIPC } from '@tauri-apps/api/mocks'
 import type { ApplyResult, Dataset, Recent, Row, ScanProgress, Settings } from './api'
 
+// ?state=missing | nomodel (Home), desterr | noimages (Setup): see docs/ui-evidence.md.
+const state = new URLSearchParams(location.search).get('state')
+
 const root = 'D:\\Datasets\\RiceLeafDiseaseBD\\Original images'
 const names = ['Bacterial blight', 'Blast', 'Brown spot', 'Healthy', 'Rice Tungro', 'Sheath blight']
 const counts = [1584, 1440, 1620, 1488, 1308, 275]
 
-export const dataset: Dataset = {
+const full: Dataset = {
   root,
   name: 'Original images',
   parent: 'D:\\Datasets\\RiceLeafDiseaseBD',
@@ -17,8 +20,10 @@ export const dataset: Dataset = {
   thumb: null,
 }
 
+export const dataset: Dataset = state === 'noimages' ? { ...full, classes: [], images: 0 } : full
+
 export const settings: Settings = {
-  classes: names,
+  classes: dataset.classes.map((c) => c.name),
   mode: 'fast',
   sensitivity: 'balanced',
   keep: 'resolution',
@@ -27,11 +32,12 @@ export const settings: Settings = {
 
 export const result: ApplyResult = { moved: 91, skipped: [], dest: settings.dest, images_left: 7624, warning: null }
 
-const recents: Recent[] = [
+const recents: Recent[] = state === 'missing' ? all() : all().filter((r) => !r.missing)
+function all(): Recent[] { return [
   { root, name: 'Original images', parent: 'D:\\Datasets\\RiceLeafDiseaseBD', images: dataset.images, classes: 6, thumb: null, missing: false },
   { root: 'D:\\Photos\\Holiday', name: 'Holiday', parent: 'D:\\Photos', images: 412, classes: 3, thumb: null, missing: false },
   { root: 'E:\\Old\\Scans', name: 'Scans', parent: 'E:\\Old', images: 90, classes: 1, thumb: null, missing: true },
-]
+] }
 
 // 6 look-alikes (embedding match, Hamming above t_hash) then 6 fingerprint matches (Hamming 0-4), plus 3 Check rows.
 const spec: [string, number, number, Row['action']][] = [
@@ -61,11 +67,14 @@ export function installMock() {
   mockConvertFileSrc('windows')
   mockIPC((cmd, args: any) => {
     switch (cmd) {
-      case 'model': return { path: 'models/model.onnx', found: true }
+      case 'model': return { path: 'models/dinov3-vits16.onnx', found: state !== 'nomodel' }
       case 'open_dataset': return dataset
       case 'recent': return recents
       case 'forget': return recents.filter((r) => r.root !== args.root)
-      case 'check_dest': return null
+      case 'plugin:dialog|open': return `${root}/inside` // Change on Setup: a folder inside the dataset
+      case 'check_dest':
+        if (state === 'desterr') throw `${args.dest} is inside ${args.root}. Choose a folder outside it.`
+        return null
       case 'start_scan': {
         const total = dataset.images
         return new Promise((resolve) => {
