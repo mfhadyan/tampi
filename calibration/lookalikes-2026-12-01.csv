@@ -1,0 +1,101 @@
+pair,path_a,path_b,class,cosine,hamming,label
+1,Brown spot/brown spot_1460.jpg,Brown spot/brown spot_1448.jpg,Brown spot,0.97845787,19,dup
+2,Brown spot/brown spot_948.jpg,Brown spot/brown spot_946.jpg,Brown spot,0.97303957,17,dup
+3,Brown spot/brown spot_1474.jpg,Brown spot/brown spot_1476.jpg,Brown spot,0.97648543,6,dup
+4,Brown spot/brown spot_785.jpg,Brown spot/brown spot_790.jpg,Brown spot,0.97995645,26,dup
+5,Brown spot/brown spot_1921.jpg,Brown spot/brown spot_1922.jpg,Brown spot,0.9724325,8,dup
+6,Brown spot/brown spot_1578.jpg,Brown spot/brown spot_1581.jpg,Brown spot,0.97109306,9,dup
+7,Blast/blast_926.jpg,Blast/blast_924.jpg,Blast,0.9761178,14,dup
+8,Brown spot/brown spot_1099.jpg,Brown spot/brown spot_1088.jpg,Brown spot,0.97125685,30,dup
+9,Brown spot/brown spot_745.jpg,Brown spot/brown spot_749.jpg,Brown spot,0.9845252,6,dup
+10,Brown spot/brown spot_1444.jpg,Brown spot/brown spot_1445.jpg,Brown spot,0.97812974,7,dup
+11,Healthy/Healthy_894.jpg,Healthy/Healthy_892.jpg,Healthy,0.9780904,23,dup
+12,Blast/blast_611.jpg,Blast/blast_612.jpg,Blast,0.97506917,13,dup
+13,Rice Tungro/Rice Tungro_1633.jpg,Rice Tungro/Rice Tungro_1634.jpg,Rice Tungro,0.9705119,6,dup
+14,Brown spot/brown spot_1714.jpg,Brown spot/brown spot_1712.jpg,Brown spot,0.97254413,21,not_dup
+15,Brown spot/brown spot_1154.jpg,Brown spot/brown spot_1156.jpg,Brown spot,0.98841506,7,dup
+16,Healthy/Healthy_594.jpg,Healthy/Healthy_595.jpg,Healthy,0.97157216,30,not_dup
+17,Brown spot/brown spot_1555.jpg,Brown spot/brown spot_1556.jpg,Brown spot,0.97849697,5,dup
+18,Sheath blight/Sheath blight_1013.jpg,Sheath blight/Sheath blight_1015.jpg,Sheath blight,0.9804874,21,dup
+19,Sheath blight/Sheath blight_1619.jpg,Sheath blight/Sheath blight_1618.jpg,Sheath blight,0.9746294,25,dup
+20,Healthy/Healthy_997.jpg,Healthy/Healthy_995.jpg,Healthy,0.9754878,5,dup
+21,Sheath blight/Sheath blight_1505.jpg,Sheath blight/Sheath blight_1506.jpg,Sheath blight,0.9732177,6,dup
+22,Brown spot/brown spot_979.jpg,Brown spot/brown spot_977.jpg,Brown spot,0.9781799,18,dup
+23,Rice Tungro/Rice Tungro_1199.jpg,Rice Tungro/Rice Tungro_1202.jpg,Rice Tungro,0.97829664,16,dup
+24,Rice Tungro/Rice Tungro_1758.jpg,Rice Tungro/Rice Tungro_1748.jpg,Rice Tungro,0.97145003,11,dup
+25,Brown spot/brown spot_1222.jpg,Brown spot/brown spot_1214.jpg,Brown spot,0.9762992,14,dup
+26,Rice Tungro/Rice Tungro_2015.jpg,Rice Tungro/Rice Tungro_2018.jpg,Rice Tungro,0.9748953,7,dup
+27,Leaf smut/Leaf smut_597.jpg,Leaf smut/Leaf smut_605.jpg,Leaf smut,0.9870084,5,dup
+28,Sheath blight/Sheath blight_1451.jpg,Sheath blight/Sheath blight_1452.jpg,Sheath blight,0.9735345,22,dup
+29,Rice Tungro/Rice Tungro_1517.jpg,Rice Tungro/Rice Tungro_1518.jpg,Rice Tungro,0.9928546,6,dup
+30,Blast/blast_1263.jpg,Blast/blast_1262.jpg,Blast,0.9757482,10,dup
+31,Healthy/Healthy_1302.jpg,Healthy/Healthy_1301.jpg,Healthy,0.97350985,7,dup
+32,Healthy/Healthy_822.jpg,Healthy/Healthy_820.jpg,Healthy,0.98421305,14,dup
+33,Brown spot/brown spot_1767.jpg,Brown spot/brown spot_1768.jpg,Brown spot,0.9815351,7,dup
+34,Rice Tungro/Rice Tungro_1390.jpg,Rice Tungro/Rice Tungro_1388.jpg,Rice Tungro,0.98458284,5,dup
+35,Blast/blast_548.jpg,Blast/blast_547.jpg,Blast,0.97389734,14,dup
+36,Rice Tungro/Rice Tungro_1250.jpg,Rice Tungro/Rice Tungro_1251.jpg,Rice Tungro,0.97201484,6,dup
+37,Leaf smut/Leaf smut_433.jpg,Leaf smut/Leaf smut_432.jpg,Leaf smut,0.9769931,8,dup
+38,Brown spot/brown spot_1735.jpg,Brown spot/brown spot_1732.jpg,Brown spot,0.97361267,22,dup
+39,Healthy/Healthy_618.jpg,Healthy/Healthy_617.jpg,Healthy,0.9715316,30,dup
+40,Rice Tungro/Rice Tungro_1841.jpg,Rice Tungro/Rice Tungro_1840.jpg,Rice Tungro,0.9705732,17,dup
+41,Brown spot/brown spot_1297.jpg,Brown spot/brown spot_1299.jpg,Brown spot,0.97721535,13,dup
+42,Brown spot/brown spot_2114.jpg,Brown spot/brown spot_1531.jpg,Brown spot,0.972212,30,dup
+43,Rice Tungro/Rice Tungro_1979.jpg,Rice Tungro/Rice Tungro_1977.jpg,Rice Tungro,0.9862883,8,dup
+44,Leaf smut/Leaf smut_714.jpg,Leaf smut/Leaf smut_711.jpg,Leaf smut,0.9839874,6,dup
+45,Healthy/Healthy_894.jpg,Healthy/Healthy_893.jpg,Healthy,0.9740297,19,dup
+46,Rice Tungro/Rice Tungro_1199.jpg,Rice Tungro/Rice Tungro_1207.jpg,Rice Tungro,0.9738684,21,dup
+47,Brown spot/brown spot_1743.jpg,Brown spot/brown spot_1740.jpg,Brown spot,0.9709951,7,dup
+48,Brown spot/brown spot_2127.jpg,Brown spot/brown spot_2121.jpg,Brown spot,0.9802387,5,dup
+49,Brown spot/brown spot_1653.jpg,Brown spot/brown spot_1651.jpg,Brown spot,0.9816476,6,dup
+50,Healthy/Healthy_1331.jpg,Healthy/Healthy_1330.jpg,Healthy,0.98399395,5,dup
+51,Rice Tungro/Rice Tungro_1279.jpg,Rice Tungro/Rice Tungro_1273.jpg,Rice Tungro,0.97888076,9,dup
+52,Rice Tungro/Rice Tungro_1318.jpg,Rice Tungro/Rice Tungro_1319.jpg,Rice Tungro,0.98936236,8,dup
+53,Brown spot/brown spot_785.jpg,Brown spot/brown spot_788.jpg,Brown spot,0.9770922,21,dup
+54,Sheath blight/Sheath blight_1104.jpg,Sheath blight/Sheath blight_1105.jpg,Sheath blight,0.9850669,33,dup
+55,Brown spot/brown spot_1366.jpg,Brown spot/brown spot_1367.jpg,Brown spot,0.9795054,24,dup
+56,Sheath blight/Sheath blight_1011.jpg,Sheath blight/Sheath blight_1012.jpg,Sheath blight,0.97048736,28,dup
+57,Healthy/Healthy_195.jpg,Healthy/Healthy_196.jpg,Healthy,0.97877294,6,dup
+58,Rice Tungro/Rice Tungro_1729.jpg,Rice Tungro/Rice Tungro_1726.jpg,Rice Tungro,0.9716582,14,dup
+59,Blast/blast_718.jpg,Blast/blast_721.jpg,Blast,0.97332525,16,dup
+60,Brown spot/brown spot_699.jpg,Brown spot/brown spot_700.jpg,Brown spot,0.97482085,26,dup
+61,Healthy/Healthy_828.jpg,Healthy/Healthy_831.jpg,Healthy,0.9747117,23,dup
+62,Brown spot/brown spot_1313.jpg,Brown spot/brown spot_1285.jpg,Brown spot,0.97648126,16,dup
+63,Brown spot/brown spot_1019.jpg,Brown spot/brown spot_1013.jpg,Brown spot,0.98490196,6,dup
+64,Rice Tungro/Rice Tungro_2186.jpg,Rice Tungro/Rice Tungro_2185.jpg,Rice Tungro,0.97401506,7,dup
+65,Sheath blight/Sheath blight_1703.jpg,Sheath blight/Sheath blight_1701.jpg,Sheath blight,0.97022563,34,dup
+66,Healthy/Healthy_894.jpg,Healthy/Healthy_895.jpg,Healthy,0.98077226,5,dup
+67,Rice Tungro/Rice Tungro_2230.jpg,Rice Tungro/Rice Tungro_2228.jpg,Rice Tungro,0.9834433,9,dup
+68,Brown spot/brown spot_1938.jpg,Brown spot/brown spot_1946.jpg,Brown spot,0.97206175,29,dup
+69,Leaf smut/Leaf smut_368.jpg,Leaf smut/Leaf smut_367.jpg,Leaf smut,0.9927825,5,dup
+70,Brown spot/brown spot_1186.jpg,Brown spot/brown spot_1189.jpg,Brown spot,0.9765747,8,dup
+71,Healthy/Healthy_952.jpg,Healthy/Healthy_957.jpg,Healthy,0.97313803,15,dup
+72,Rice Tungro/Rice Tungro_1758.jpg,Rice Tungro/Rice Tungro_1754.jpg,Rice Tungro,0.991387,5,dup
+73,Sheath blight/Sheath blight_869.jpg,Sheath blight/Sheath blight_870.jpg,Sheath blight,0.98079985,15,dup
+74,Brown spot/brown spot_1273.jpg,Brown spot/brown spot_1274.jpg,Brown spot,0.97664845,6,dup
+75,Rice Tungro/Rice Tungro_1525.jpg,Rice Tungro/Rice Tungro_1527.jpg,Rice Tungro,0.9751264,5,dup
+76,Brown spot/brown spot_923.jpg,Brown spot/brown spot_924.jpg,Brown spot,0.9771749,21,dup
+77,Healthy/Healthy_1027.jpg,Healthy/Healthy_1029.jpg,Healthy,0.977167,6,dup
+78,Rice Tungro/Rice Tungro_2138.jpg,Rice Tungro/Rice Tungro_2136.jpg,Rice Tungro,0.98399836,8,dup
+79,Sheath blight/Sheath blight_957.jpg,Sheath blight/Sheath blight_958.jpg,Sheath blight,0.9701509,29,dup
+80,Rice Tungro/Rice Tungro_1618.jpg,Rice Tungro/Rice Tungro_1617.jpg,Rice Tungro,0.9845458,5,dup
+81,Brown spot/brown spot_2127.jpg,Brown spot/brown spot_2131.jpg,Brown spot,0.978701,19,dup
+82,Rice Tungro/Rice Tungro_1618.jpg,Rice Tungro/Rice Tungro_1612.jpg,Rice Tungro,0.9747534,11,dup
+83,Brown spot/brown spot_836.jpg,Brown spot/brown spot_843.jpg,Brown spot,0.9777411,8,dup
+84,Brown spot/brown spot_986.jpg,Brown spot/brown spot_984.jpg,Brown spot,0.9713593,22,not_dup
+85,Brown spot/brown spot_1199.jpg,Brown spot/brown spot_1197.jpg,Brown spot,0.97788715,10,dup
+86,Brown spot/brown spot_1724.jpg,Brown spot/brown spot_1723.jpg,Brown spot,0.9717961,19,dup
+87,Brown spot/brown spot_2055.jpg,Brown spot/brown spot_2054.jpg,Brown spot,0.9722403,11,dup
+88,Brown spot/brown spot_1297.jpg,Brown spot/brown spot_1298.jpg,Brown spot,0.9796113,14,dup
+89,Rice Tungro/Rice Tungro_1834.jpg,Rice Tungro/Rice Tungro_1832.jpg,Rice Tungro,0.98341817,11,dup
+90,Blast/blast_1222.jpg,Blast/blast_1220.jpg,Blast,0.97303313,5,dup
+91,Brown spot/brown spot_1943.jpg,Brown spot/brown spot_1942.jpg,Brown spot,0.9722955,18,dup
+92,Rice Tungro/Rice Tungro_1411.jpg,Rice Tungro/Rice Tungro_1417.jpg,Rice Tungro,0.97618204,17,dup
+93,Brown spot/brown spot_994.jpg,Brown spot/brown spot_1000.jpg,Brown spot,0.9712737,10,dup
+94,Brown spot/brown spot_1113.jpg,Brown spot/brown spot_1100.jpg,Brown spot,0.97173357,20,dup
+95,Healthy/Healthy_894.jpg,Healthy/Healthy_888.jpg,Healthy,0.98045236,19,dup
+96,Leaf smut/Leaf smut_401.jpg,Leaf smut/Leaf smut_405.jpg,Leaf smut,0.98306584,8,dup
+97,Rice Tungro/Rice Tungro_1787.jpg,Rice Tungro/Rice Tungro_1784.jpg,Rice Tungro,0.9751197,11,dup
+98,Sheath blight/Sheath blight_819.jpg,Sheath blight/Sheath blight_818.jpg,Sheath blight,0.97659636,21,dup
+99,Rice Tungro/Rice Tungro_1822.jpg,Rice Tungro/Rice Tungro_1823.jpg,Rice Tungro,0.97812223,14,dup
+100,Leaf smut/Leaf smut_401.jpg,Leaf smut/Leaf smut_404.jpg,Leaf smut,0.98175615,9,dup

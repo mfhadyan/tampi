@@ -1,0 +1,6 @@
+{
+  "private": true,
+  "workspaces": ["ui"],
+  "scripts": { "tauri": "tauri" },
+  "devDependencies": { "@tauri-apps/cli": "^2" }
+}

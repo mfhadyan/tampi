@@ -1,0 +1,97 @@
+<script lang="ts">
+  import { onMount } from 'svelte'
+  import { open } from '@tauri-apps/plugin-dialog'
+  import { getCurrentWebview } from '@tauri-apps/api/webview'
+  import { forget, imageUrl, model, openDataset, recent, type Dataset, type ModelStatus, type Recent } from '../lib/api'
+  import { count } from '../lib/format'
+
+  let { onopen, ready = $bindable(false) }: { onopen: (d: Dataset) => void; ready?: boolean } = $props()
+
+  let status = $state<ModelStatus | null>(null)
+  let recents = $state<Recent[]>([])
+  let error = $state('')
+  let over = $state(false)
+  const blocked = $derived(status !== null && !status.found)
+
+  async function openRoot(root: string) {
+    if (blocked) return
+    error = ''
+    try {
+      onopen(await openDataset(root))
+    } catch (e) {
+      error = String(e)
+    }
+  }
+
+  async function choose() {
+    try {
+      const picked = await open({ directory: true })
+      if (typeof picked === 'string') await openRoot(picked)
+    } catch (e) {
+      error = String(e)
+    }
+  }
+
+  async function remove(root: string) {
+    try {
+      recents = await forget(root)
+    } catch (e) {
+      error = String(e)
+    }
+  }
+
+  onMount(() => {
+    ready = false // Back from Setup remounts Home with the bound flag still true
+    Promise.allSettled([
+      model().then((m) => (status = m), (e) => (error = String(e))),
+      recent().then((r) => (recents = r), (e) => (error = String(e))),
+    ]).then(() => (ready = true))
+    let off: (() => void) | undefined
+    let gone = false
+    // Outside the real app (the dev browser) there is no webview to drag onto.
+    try {
+      getCurrentWebview()
+        .onDragDropEvent((e) => {
+          const p = e.payload
+          over = p.type === 'over' || p.type === 'enter'
+          if (p.type === 'drop' && !blocked && p.paths[0]) openRoot(p.paths[0])
+        })
+        .then((u) => (gone ? u() : (off = u)), () => {})
+    } catch {}
+    return () => {
+      gone = true
+      off?.()
+    }
+  })
+</script>
+
+<div class="home">
+  <div class="left">
+    <p class="word">Tampi</p>
+    <div class="drop" class:over>
+      Drop a dataset folder here
+      <button type="button" class="btn primary" disabled={blocked} onclick={choose}>Open folder</button>
+    </div>
+    {#if blocked && status}
+      <p class="err" role="alert">Model not found at {status.path}. Put dinov3-vits16.onnx there or set TAMPI_MODEL.</p>
+    {:else if error}
+      <p class="err" role="alert">{error}</p>
+    {/if}
+  </div>
+  <div class="right">
+    <p class="h3">Recent</p>
+    {#each recents as r (r.root)}
+      <div class="rwrap">
+        <button type="button" class="recent" disabled={r.missing || blocked} onclick={() => openRoot(r.root)}>
+          {#if r.thumb}<img src={imageUrl(r.thumb)} alt="" />{:else}<span class="nothumb"></span>{/if}
+          <span class="rtext">
+            <span class="t">{r.name}</span>
+            <span class="s">{r.parent} · {count(r.images)} images · {count(r.classes)} {r.classes === 1 ? 'class' : 'classes'}</span>
+          </span>
+          {#if r.missing}<span class="tag stay">Missing</span>{/if}
+        </button>
+        {#if r.missing}<button type="button" class="btn ghost sm" onclick={() => remove(r.root)}>Remove</button>{/if}
+      </div>
+    {/each}
+  </div>
+</div>

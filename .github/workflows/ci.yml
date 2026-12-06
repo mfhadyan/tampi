@@ -30,6 +30,18 @@ jobs:
 
       - uses: Swatinem/rust-cache@v2
 
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Build UI
+        run: |
+          npm ci
+          npm run check -w ui
+          npm test -w ui
+          npm run build -w ui
+
       - uses: astral-sh/setup-uv@v7
 
       - name: Restore ONNX model

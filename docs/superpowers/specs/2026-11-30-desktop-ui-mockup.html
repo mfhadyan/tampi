@@ -1,0 +1,278 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Tampi screens</title>
+<style>
+:root{
+  color-scheme:light dark;
+  --bg:#efede8; --win:#f8f7f4; --surface:#ffffff; --ink:#1d1c1a; --muted:#5f5c56; --faint:#c9c5bd;
+  --line:#dedad2; --chrome:#e9e6e0; --accent:#9a5d0c; --accent-soft:#f6ead6; --keep:#256036; --keep-soft:#e1eee4;
+  --stay:#5f5c56; --focus:#1f5fbf; --r:8px; --r-sm:6px; --ctl:264px;
+  --shadow:0 1px 2px rgba(0,0,0,.05),0 8px 30px rgba(0,0,0,.08);
+  font-family:"Segoe UI Variable Text","Segoe UI",system-ui,-apple-system,sans-serif; color:var(--ink); background:var(--bg);
+}
+@media (prefers-color-scheme:dark){:root{
+  --bg:#0e0e0d; --win:#161614; --surface:#1f1f1d; --ink:#ecebe6; --muted:#b3b0a8; --faint:#4a4844;
+  --line:#33322e; --chrome:#121211; --accent:#e8ab48; --accent-soft:#3a2c14; --keep:#86c997; --keep-soft:#1b2c20;
+  --stay:#b3b0a8; --focus:#7fb0ff; --shadow:0 1px 2px rgba(0,0,0,.4),0 10px 30px rgba(0,0,0,.5);
+}}
+*{box-sizing:border-box} body{margin:0;padding:40px 24px 80px}
+.page{max-width:1180px;margin:0 auto}
+.intro h1{font-size:22px;font-weight:600;margin:0 0 6px}
+.intro p,.intro li{color:var(--muted);font-size:14px;line-height:1.55;max-width:80ch}
+.intro ul{margin:8px 0 0;padding-left:18px}
+.step{margin:44px 0 10px;display:flex;align-items:baseline;gap:12px}
+.step b{font-size:13px;color:var(--muted);font-variant-numeric:tabular-nums}
+.step h2{font-size:16px;font-weight:600;margin:0}
+.step span{color:var(--muted);font-size:13px}
+.win{background:var(--win);border:1px solid var(--line);border-radius:10px;box-shadow:var(--shadow)}
+.bar{height:34px;background:var(--chrome);border-bottom:1px solid var(--line);border-radius:10px 10px 0 0;display:flex;align-items:center;padding:0 12px;gap:10px;font-size:12px;color:var(--muted)}
+.bar .mark{width:14px;height:14px;border-radius:3px;background:repeating-linear-gradient(45deg,var(--accent) 0 2px,transparent 2px 4px),var(--accent-soft)}
+.bar .title{font-weight:600;color:var(--ink)} .bar .ctl{margin-left:auto;letter-spacing:10px;color:var(--muted)}
+.body{min-height:560px;display:flex;flex-direction:column}
+/* buttons: one height, one radius, one weight */
+.btn{font:inherit;font-size:14px;font-weight:600;min-height:36px;border-radius:var(--r-sm);padding:0 16px;border:1px solid transparent;cursor:pointer;transition:background .15s,border-color .15s,translate .08s;display:inline-flex;align-items:center;justify-content:center;gap:8px;white-space:nowrap}
+.btn:active{translate:0 1px} :is(.btn,.info,input,select):focus-visible{outline:3px solid var(--focus);outline-offset:2px}
+.primary{background:var(--ink);color:var(--win)} .primary:hover{background:color-mix(in oklab,var(--ink) 82%,var(--accent))}
+.secondary{background:var(--surface);border-color:var(--line);color:var(--ink)} .secondary:hover{border-color:var(--muted)}
+.ghost{background:none;color:var(--muted)} .ghost:hover{color:var(--ink);background:var(--surface)}
+.sm{min-height:30px;padding:0 12px;font-size:13px}
+.kbd{font:11px/1 ui-monospace,Consolas,monospace;border:1px solid var(--line);border-bottom-width:2px;border-radius:4px;padding:3px 6px;color:var(--muted);background:var(--surface)}
+/* segmented control = a radio group; every segment the same width */
+.seg{display:inline-grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:2px;padding:2px;margin:0;border:1px solid var(--line);border-radius:var(--r-sm);background:var(--surface);min-inline-size:0}
+.seg legend{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
+.seg label{display:flex;align-items:center;justify-content:center;min-height:30px;padding:0 12px;border-radius:4px;font-size:13px;color:var(--muted);cursor:pointer;white-space:nowrap;position:relative}
+.seg input{position:absolute;clip-path:inset(50%);width:1px;height:1px;margin:0;opacity:0}
+.seg label:hover:not(:has(:checked)){color:var(--ink);background:var(--win)}
+.seg label:has(input:checked){background:var(--ink);color:var(--win);font-weight:600}
+.seg label:has(input:focus-visible){outline:3px solid var(--focus);outline-offset:1px}
+.ctl-w{width:var(--ctl)}
+/* switch */
+.switch{display:inline-flex;align-items:center;gap:10px;font-size:13px;color:var(--muted);cursor:pointer}
+.switch input{appearance:none;width:36px;height:22px;border-radius:11px;background:var(--line);position:relative;margin:0;cursor:pointer;transition:background .15s}
+.switch input::after{content:"";position:absolute;left:3px;top:3px;width:16px;height:16px;border-radius:50%;background:var(--surface);box-shadow:0 1px 2px rgba(0,0,0,.25);transition:translate .15s}
+.switch input:checked{background:var(--ink)} .switch input:checked::after{translate:14px 0}
+/* select + folder field share the control width */
+.select{appearance:none;font:inherit;font-size:14px;color:var(--ink);background:var(--surface) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23888' stroke-width='1.5'/%3E%3C/svg%3E") no-repeat right 12px center;border:1px solid var(--line);border-radius:var(--r-sm);min-height:36px;padding:0 32px 0 12px;width:var(--ctl);cursor:pointer}
+.folder{display:flex;align-items:center;gap:8px;width:var(--ctl)}
+.folder span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:14px;border:1px solid var(--line);border-radius:var(--r-sm);min-height:36px;display:flex;align-items:center;padding:0 12px;background:var(--surface)}
+/* tooltip: info button, shows on hover and keyboard focus, Esc hides, hoverable */
+.lab{display:inline-flex;align-items:center;gap:6px}
+.tipw{position:relative;display:inline-flex}
+.info{width:20px;height:20px;border-radius:50%;border:1px solid var(--line);background:var(--surface);color:var(--muted);font:600 11px/1 Georgia,serif;font-style:italic;cursor:help;display:inline-grid;place-items:center;padding:0}
+.info:hover{color:var(--ink);border-color:var(--muted)}
+/* top-layer tooltip (popover): never clipped by a scrolling panel; placed above, flips below near an edge */
+.tip{position:fixed;inset:auto;margin:0;border:0;overflow:visible;width:max-content;max-width:280px;background:var(--ink);color:var(--win);font-size:13px;line-height:1.45;padding:9px 12px;border-radius:var(--r-sm);box-shadow:var(--shadow);font-weight:400;text-align:left;white-space:normal}
+.tip:not(:popover-open){display:none}
+.tip::after{content:"";position:absolute;left:var(--ax,50%);top:100%;translate:-50% 0;border:6px solid transparent;border-top-color:var(--ink)}
+.tip.below::after{top:auto;bottom:100%;border-top-color:transparent;border-bottom-color:var(--ink)}
+@media (prefers-reduced-motion:reduce){.tip,.btn,.switch input,.switch input::after{transition:none}}
+.num{font-variant-numeric:tabular-nums}
+.foot{margin-top:auto;border-top:1px solid var(--line);padding:12px 20px;display:flex;align-items:center;gap:12px;border-radius:0 0 10px 10px}
+.hint{color:var(--muted);font-size:12px;display:flex;gap:16px;align-items:center}
+.grow{flex:1}
+.h3{font-size:12px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.06em;margin:0 0 10px}
+/* home */
+.home{flex:1;display:grid;grid-template-columns:1fr 1fr}
+.home .left{padding:56px 48px;display:flex;flex-direction:column;gap:20px;border-right:1px solid var(--line)}
+.word{font-size:34px;font-weight:700;letter-spacing:-.02em;margin:0}
+.drop{border:1.5px dashed var(--line);border-radius:var(--r);padding:28px;color:var(--muted);font-size:14px;display:flex;flex-direction:column;gap:14px;align-items:flex-start}
+.home .right{padding:56px 40px}
+.recent{display:flex;gap:14px;align-items:center;padding:10px;border-radius:var(--r);cursor:pointer;transition:background .15s;border:1px solid transparent}
+.recent:hover{background:var(--surface);border-color:var(--line)} .recent img{width:56px;height:56px;object-fit:cover;border-radius:6px}
+.recent .t{font-weight:600;font-size:14px} .recent .s{color:var(--muted);font-size:12px;margin-top:3px}
+/* setup */
+.setup{flex:1;display:grid;grid-template-columns:minmax(200px,1fr) minmax(480px,1.3fr)}
+.setup .classes{min-width:0}
+.lab{white-space:nowrap}
+.setup .classes{padding:24px 28px;border-right:1px solid var(--line)}
+.path{font-size:12px;color:var(--muted);margin:2px 0 14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.chead{display:flex;align-items:center;gap:8px;margin-bottom:4px} .chead .h3{margin:0}
+.cls{display:flex;align-items:center;gap:12px;min-height:40px;font-size:14px;border-bottom:1px solid var(--line);cursor:pointer}
+.cls input{width:16px;height:16px;accent-color:var(--ink);margin:0}
+.cls .n{margin-left:auto;color:var(--muted)}
+.setup .opts{padding:8px 28px}
+.field{display:grid;grid-template-columns:1fr var(--ctl);align-items:center;gap:16px;min-height:64px;border-bottom:1px solid var(--line);font-size:14px}
+.field > .lab{color:var(--ink)}
+/* scanning */
+.scan{flex:1;display:flex;flex-direction:column;justify-content:center;padding:40px 64px;gap:22px}
+.big{font-size:44px;font-weight:650;letter-spacing:-.02em} .big small{font-size:20px;color:var(--muted);font-weight:500}
+.prog{height:8px;border-radius:4px;background:var(--line);overflow:hidden} .prog i{display:block;height:100%;width:50%;background:var(--accent)}
+.meta{display:flex;gap:24px;color:var(--muted);font-size:14px}
+.strip{display:flex;gap:8px;margin-top:8px;overflow:clip;padding:4px} .strip img{width:84px;height:84px;object-fit:cover;border-radius:6px;opacity:.6} .strip img:last-child{opacity:1;outline:2px solid var(--accent);outline-offset:2px}
+/* review */
+.rtop{display:flex;align-items:center;gap:16px;padding:10px 20px;border-bottom:1px solid var(--line);font-size:14px}
+.rtop .t{font-weight:600} .rtop .c{color:var(--muted)}
+.tag{font-size:11px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;padding:3px 7px;border-radius:4px}
+.tag.keep{background:var(--keep-soft);color:var(--keep)} .tag.move{background:var(--accent-soft);color:var(--accent)} .tag.stay{background:var(--surface);color:var(--stay);border:1px solid var(--line)}
+.sim{font-variant-numeric:tabular-nums;font-weight:600} .low{color:var(--accent)}
+.qa{flex:1;display:grid;grid-template-columns:210px 1fr;min-height:0}
+.side{border-right:1px solid var(--line);padding:14px 12px;font-size:13px;display:flex;flex-direction:column;gap:2px}
+.side a{display:flex;justify-content:space-between;align-items:center;min-height:34px;padding:0 10px;border-radius:6px;color:var(--ink);text-decoration:none}
+.side a:hover{background:var(--surface)} .side a[aria-current]{background:var(--surface);font-weight:600;box-shadow:inset 3px 0 var(--accent)}
+.side .n{color:var(--muted);font-variant-numeric:tabular-nums;font-weight:400}
+.queue{padding:16px 22px;max-height:660px;overflow:auto;overscroll-behavior:contain;scrollbar-gutter:stable}
+.qhead{display:flex;align-items:center;gap:8px;margin:2px 0 12px} .qhead h3{margin:0;font-size:15px}
+.row{display:grid;grid-template-columns:1fr 1fr 200px;gap:10px;padding:10px;border-radius:var(--r);border:1px solid var(--line);background:var(--surface);margin-bottom:10px}
+.row.cur{border-color:var(--focus);box-shadow:0 0 0 1px var(--focus)}
+.ph{position:relative;border-radius:6px;overflow:hidden;aspect-ratio:1/1;background:var(--line)}
+.ph img{width:100%;height:100%;object-fit:cover;display:block;transition:scale .25s} .ph:hover img{scale:1.025}
+.ph .tag{position:absolute;left:8px;top:8px}
+.ph.stays img{filter:grayscale(.7);opacity:.5}
+.info2{display:flex;flex-direction:column;gap:6px;padding:4px 2px 2px 8px;font-size:13px}
+.info2 .name{color:var(--muted);font-size:12px;word-break:break-all}
+.acts{margin-top:auto;display:grid;gap:6px}
+.acts .btn{justify-content:space-between;width:100%}
+.queue{container-type:inline-size}
+@container (width < 700px){
+  .row{grid-template-columns:1fr 1fr}
+  .info2{grid-column:1/-1;flex-direction:row;flex-wrap:wrap;align-items:center;gap:6px 14px;padding:4px 2px 0}
+  .info2 .name{flex-basis:100%;order:3}
+  .acts{grid-auto-flow:column;margin:0 0 0 auto}
+}
+.rest{display:flex;align-items:center;gap:14px;padding:14px 16px;border:1px dashed var(--line);border-radius:var(--r);color:var(--muted);font-size:14px}
+.thumbs{display:flex} .thumbs img{width:36px;height:36px;object-fit:cover;border-radius:5px;border:2px solid var(--win);margin-left:-8px} .thumbs img:first-child{margin-left:0}
+/* done */
+.done{flex:1;display:flex;flex-direction:column;justify-content:center;padding:48px 64px;gap:14px}
+.done .row2{display:flex;gap:10px;margin-top:10px}
+</style>
+</head>
+<body>
+<div class="page">
+  <div class="intro">
+    <h1>Tampi: the five screens (approved reference)</h1>
+    <p>The owner approved this mockup on 2026-11-30. Photos are grey placeholders, so no dataset image is committed. docs/superpowers/specs/2026-11-30-desktop-ui-design.md is the source of truth where the two differ.</p>
+  </div>
+
+  <div class="step"><b>1</b><h2>Home</h2><span>one action: open a dataset folder</span></div>
+  <div class="win"><div class="bar"><i class="mark"></i><span class="title">Tampi</span><span class="ctl">– □ ×</span></div>
+    <div class="body"><div class="home">
+      <div class="left">
+        <p class="word">Tampi</p>
+        <div class="drop">Drop a dataset folder here<button type="button" class="btn primary">Open folder</button></div>
+      </div>
+      <div class="right">
+        <p class="h3">Recent</p>
+        <div class="recent" tabindex="0"><img data-src="k0" alt=""><div><div class="t">Original images</div><div class="s">RiceLeafDiseaseBD · 7,715 images · 6 classes</div></div></div>
+        <div class="recent" tabindex="0"><img data-src="k3" alt=""><div><div class="t">Blast</div><div class="s">Original images · 1,326 images</div></div></div>
+      </div>
+    </div></div>
+  </div>
+
+  <div class="step"><b>2</b><h2>Setup</h2><span>your calibrated Balanced preset is the default</span></div>
+  <div class="win"><div class="bar"><i class="mark"></i><span class="title">Tampi</span><span>Original images</span><span class="ctl">– □ ×</span></div>
+    <div class="body"><div class="setup">
+      <div class="classes">
+        <div class="chead"><p class="h3">Classes</p><span class="tipw"><button type="button" class="info" aria-label="About classes" aria-describedby="t-cls">i</button><span class="tip" role="tooltip" id="t-cls">Each subfolder is a class. Photos are only compared with photos in the same class.</span></span></div>
+        <div class="path" title="D:\Documents\UAI\Projects\RiceLeafDiseaseBD A Field-Based Annotated Smartpho\RiceLeafDiseaseBD\Original images">D:\…\RiceLeafDiseaseBD\Original images</div>
+        <label class="cls"><input type="checkbox" checked>Blast<span class="n num">1,010</span></label>
+        <label class="cls"><input type="checkbox" checked>Brown spot<span class="n num">1,555</span></label>
+        <label class="cls"><input type="checkbox" checked>Healthy<span class="n num">1,353</span></label>
+        <label class="cls"><input type="checkbox" checked>Leaf smut<span class="n num">552</span></label>
+        <label class="cls"><input type="checkbox" checked>Rice Tungro<span class="n num">1,662</span></label>
+        <label class="cls"><input type="checkbox" checked>Sheath blight<span class="n num">1,583</span></label>
+      </div>
+      <div class="opts">
+        <div class="field"><span class="lab">Sensitivity<span class="tipw"><button type="button" class="info" aria-label="About sensitivity" aria-describedby="t-sens">i</button><span class="tip" role="tooltip" id="t-sens">How alike two photos must be to count as duplicates. Strict flags fewer, Loose more. Balanced was right 97% of the time on your labelled pairs.</span></span></span>
+          <fieldset class="seg ctl-w"><legend>Sensitivity</legend><label><input type="radio" name="s1">Strict</label><label><input type="radio" name="s1" checked>Balanced</label><label><input type="radio" name="s1">Loose</label></fieldset></div>
+        <div class="field"><span class="lab">Keep<span class="tipw"><button type="button" class="info" aria-label="About keep" aria-describedby="t-keep">i</button><span class="tip" role="tooltip" id="t-keep">Which photo in each group stays. The others are moved.</span></span></span>
+          <select class="select" aria-label="Keep"><option>Highest resolution</option><option>Sharpest</option><option>Earliest</option><option>Largest file</option></select></div>
+        <div class="field"><span class="lab">Mode<span class="tipw"><button type="button" class="info" aria-label="About mode" aria-describedby="t-mode">i</button><span class="tip" role="tooltip" id="t-mode">Fast uses every core. Background uses one, so the computer stays quick while it scans.</span></span></span>
+          <fieldset class="seg ctl-w"><legend>Mode</legend><label><input type="radio" name="m1" checked>Fast</label><label><input type="radio" name="m1">Background</label></fieldset></div>
+        <div class="field"><span class="lab">Move to<span class="tipw"><button type="button" class="info" aria-label="About move to" aria-describedby="t-dest">i</button><span class="tip" role="tooltip" id="t-dest">Duplicates are moved here, never deleted. It sits next to the dataset so training code doesn't see it. Undo puts them back.</span></span></span>
+          <span class="folder"><span title="D:\…\RiceLeafDiseaseBD\Original images_duplicates">Original images_duplicates</span><button type="button" class="btn secondary sm">Change</button></span></div>
+      </div>
+    </div>
+    <div class="foot"><span class="hint num">7,715 images · about 13 min</span><span class="grow"></span><button type="button" class="btn primary">Scan</button></div></div>
+  </div>
+
+  <div class="step"><b>3</b><h2>Scanning</h2><span>Pause keeps the work done so far</span></div>
+  <div class="win"><div class="bar"><i class="mark"></i><span class="title">Tampi</span><span>Original images</span><span class="ctl">– □ ×</span></div>
+    <div class="body"><div class="scan">
+      <div class="big num">3,858 <small>/ 7,715</small></div>
+      <div class="prog" role="progressbar" aria-valuemin="0" aria-valuemax="7715" aria-valuenow="3858" aria-label="Scan progress"><i></i></div>
+      <div class="meta num"><span>Reading images</span><span>6 min left</span><span>Fast</span></div>
+      <div class="strip" id="strip"></div>
+    </div>
+    <div class="foot"><span class="grow"></span><button type="button" class="btn ghost">Cancel</button><button type="button" class="btn secondary">Pause</button></div></div>
+  </div>
+
+  <div class="step"><b>4</b><h2>Review</h2><span>look-alikes first; Move approves the rest at once</span></div>
+  <div class="win"><div class="bar"><i class="mark"></i><span class="title">Tampi</span><span>Original images</span><span class="ctl">– □ ×</span></div>
+    <div class="body">
+      <div class="rtop"><span class="t">Original images</span><span class="c num">147 groups · 295 to move · 186 stay</span><span class="tipw"><button type="button" class="info" aria-label="About files that stay" aria-describedby="t-stay">i</button><span class="tip" role="tooltip" id="t-stay">These only match the kept photo through another photo, so they stay. Scan again after moving finds the real duplicates among them.</span></span><span class="grow"></span>
+        <span class="lab"><span class="tipw"><button type="button" class="info" aria-label="About sensitivity" aria-describedby="t-rs">i</button><span class="tip" role="tooltip" id="t-rs">Changing this regroups at once, without scanning again.</span></span></span>
+        <fieldset class="seg" style="width:252px"><legend>Sensitivity</legend><label><input type="radio" name="s2">Strict</label><label><input type="radio" name="s2" checked>Balanced</label><label><input type="radio" name="s2">Loose</label></fieldset></div>
+      <div class="qa">
+        <nav class="side" aria-label="Pairs">
+          <a aria-current="page" href="#">Look-alikes<span class="n">204</span></a>
+          <a href="#">All pairs<span class="n">295</span></a>
+          <p class="h3" style="margin:16px 10px 6px">Classes</p>
+          <a href="#">Blast<span class="n">57</span></a><a href="#">Brown spot<span class="n">84</span></a><a href="#">Healthy<span class="n">18</span></a>
+          <a href="#">Leaf smut<span class="n">23</span></a><a href="#">Rice Tungro<span class="n">101</span></a><a href="#">Sheath blight<span class="n">12</span></a>
+        </nav>
+        <div class="queue" id="queue">
+          <div class="qhead"><h3>Look-alikes</h3><span class="tipw"><button type="button" class="info" aria-label="About look-alikes" aria-describedby="t-ls">i</button><span class="tip" role="tooltip" id="t-ls">These look alike, but their pixels differ. Every mistake in your labelled pairs was in this list, so check from the top until mistakes stop showing up.</span></span></div>
+        </div>
+      </div>
+      <div class="foot"><span class="hint"><span><span class="kbd">↑</span> <span class="kbd">↓</span> pair</span><span><span class="kbd">K</span> keep both</span><span><span class="kbd">S</span> swap</span><span><span class="kbd">Space</span> view large</span></span><span class="grow"></span><span class="hint num">1 kept back</span><button type="button" class="btn primary">Move 294 files</button></div>
+    </div>
+  </div>
+
+  <div class="step"><b>5</b><h2>Done</h2><span>a second pass caught 15% more last time, so Scan again leads</span></div>
+  <div class="win"><div class="bar"><i class="mark"></i><span class="title">Tampi</span><span>Original images</span><span class="ctl">– □ ×</span></div>
+    <div class="body"><div class="done">
+      <div class="big num">294 files moved</div>
+      <p class="path" style="font-size:14px">to D:\…\RiceLeafDiseaseBD\Original images_duplicates · 7,421 images left</p>
+      <div class="row2"><button type="button" class="btn primary">Scan again</button><button type="button" class="btn secondary">Open folder</button><button type="button" class="btn ghost">Undo</button></div>
+    </div></div>
+  </div>
+</div>
+<script>window.PAIRS=[{"cls":"Blast","keep":"blast_773.jpg","move":"blast_781.jpg","cos":0.9714,"ham":22,"hashOnly":false,"k":"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 4 4'%3E%3Crect width='4' height='4' fill='%23a3ab93'/%3E%3C/svg%3E","m":"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 4 4'%3E%3Crect width='4' height='4' fill='%23a3ab93'/%3E%3C/svg%3E"},{"cls":"Brown spot","keep":"brown spot_776.jpg","move":"brown spot_777.jpg","cos":0.9716,"ham":30,"hashOnly":false,"k":"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 4 4'%3E%3Crect width='4' height='4' fill='%23a3ab93'/%3E%3C/svg%3E","m":"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 4 4'%3E%3Crect width='4' height='4' fill='%23a3ab93'/%3E%3C/svg%3E"},{"cls":"Blast","keep":"blast_978.jpg","move":"blast_979.jpg","cos":0.9725,"ham":21,"hashOnly":false,"k":"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 4 4'%3E%3Crect width='4' height='4' fill='%23a3ab93'/%3E%3C/svg%3E","m":"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 4 4'%3E%3Crect width='4' height='4' fill='%23a3ab93'/%3E%3C/svg%3E"},{"cls":"Rice Tungro","keep":"Rice Tungro_1898.jpg","move":"Rice Tungro_1902.jpg","cos":0.9732,"ham":10,"hashOnly":false,"k":"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 4 4'%3E%3Crect width='4' height='4' fill='%23a3ab93'/%3E%3C/svg%3E","m":"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 4 4'%3E%3Crect width='4' height='4' fill='%23a3ab93'/%3E%3C/svg%3E"},{"cls":"Rice Tungro","keep":"Rice Tungro_1898.jpg","move":"Rice Tungro_1901.jpg","cos":0.9759,"ham":20,"hashOnly":false,"k":"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 4 4'%3E%3Crect width='4' height='4' fill='%23a3ab93'/%3E%3C/svg%3E","m":"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 4 4'%3E%3Crect width='4' height='4' fill='%23a3ab93'/%3E%3C/svg%3E"},{"cls":"Brown spot","keep":"brown spot_1050.jpg","move":"brown spot_1049.jpg","cos":0.976,"ham":10,"hashOnly":false,"k":"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 4 4'%3E%3Crect width='4' height='4' fill='%23a3ab93'/%3E%3C/svg%3E","m":"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 4 4'%3E%3Crect width='4' height='4' fill='%23a3ab93'/%3E%3C/svg%3E"},{"cls":"Sheath blight","keep":"Sheath blight_1516.jpg","move":"Sheath blight_1517.jpg","cos":0.933,"ham":4,"hashOnly":true,"k":"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 4 4'%3E%3Crect width='4' height='4' fill='%23a3ab93'/%3E%3C/svg%3E","m":"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 4 4'%3E%3Crect width='4' height='4' fill='%23a3ab93'/%3E%3C/svg%3E"},{"cls":"Rice Tungro","keep":"Rice Tungro_2164.jpg","move":"Rice Tungro_2162.jpg","cos":0.935,"ham":2,"hashOnly":true,"k":"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 4 4'%3E%3Crect width='4' height='4' fill='%23a3ab93'/%3E%3C/svg%3E","m":"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 4 4'%3E%3Crect width='4' height='4' fill='%23a3ab93'/%3E%3C/svg%3E"},{"cls":"Blast","keep":"blast_1132.jpg","move":"blast_1134.jpg","cos":0.936,"ham":3,"hashOnly":true,"k":"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 4 4'%3E%3Crect width='4' height='4' fill='%23a3ab93'/%3E%3C/svg%3E","m":"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 4 4'%3E%3Crect width='4' height='4' fill='%23a3ab93'/%3E%3C/svg%3E"},{"cls":"Brown spot","keep":"brown spot_1889.jpg","move":"brown spot_1888.jpg","cos":0.938,"ham":3,"hashOnly":true,"k":"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 4 4'%3E%3Crect width='4' height='4' fill='%23a3ab93'/%3E%3C/svg%3E","m":"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 4 4'%3E%3Crect width='4' height='4' fill='%23a3ab93'/%3E%3C/svg%3E"},{"cls":"Rice Tungro","keep":"Rice Tungro_1805.jpg","move":"Rice Tungro_1804.jpg","cos":0.991,"ham":1,"hashOnly":false,"k":"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 4 4'%3E%3Crect width='4' height='4' fill='%23a3ab93'/%3E%3C/svg%3E","m":"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 4 4'%3E%3Crect width='4' height='4' fill='%23a3ab93'/%3E%3C/svg%3E"},{"cls":"Brown spot","keep":"brown spot_1377.jpg","move":"brown spot_1376.jpg","cos":0.991,"ham":7,"hashOnly":false,"k":"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 4 4'%3E%3Crect width='4' height='4' fill='%23a3ab93'/%3E%3C/svg%3E","m":"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 4 4'%3E%3Crect width='4' height='4' fill='%23a3ab93'/%3E%3C/svg%3E"},{"cls":"Brown spot","keep":"brown spot_1405.jpg","move":"brown spot_1406.jpg","cos":0.991,"ham":2,"hashOnly":false,"k":"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 4 4'%3E%3Crect width='4' height='4' fill='%23a3ab93'/%3E%3C/svg%3E","m":"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 4 4'%3E%3Crect width='4' height='4' fill='%23a3ab93'/%3E%3C/svg%3E"},{"cls":"Blast","keep":"blast_913.jpg","move":"blast_911.jpg","cos":0.992,"ham":3,"hashOnly":false,"k":"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 4 4'%3E%3Crect width='4' height='4' fill='%23a3ab93'/%3E%3C/svg%3E","m":"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 4 4'%3E%3Crect width='4' height='4' fill='%23a3ab93'/%3E%3C/svg%3E"},{"cls":"Rice Tungro","keep":"Rice Tungro_1485.jpg","move":"Rice Tungro_1484.jpg","cos":0.994,"ham":3,"hashOnly":false,"k":"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 4 4'%3E%3Crect width='4' height='4' fill='%23a3ab93'/%3E%3C/svg%3E","m":"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 4 4'%3E%3Crect width='4' height='4' fill='%23a3ab93'/%3E%3C/svg%3E"},{"cls":"Brown spot","keep":"brown spot_1208.jpg","move":"brown spot_1209.jpg","cos":0.995,"ham":2,"hashOnly":false,"k":"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 4 4'%3E%3Crect width='4' height='4' fill='%23a3ab93'/%3E%3C/svg%3E","m":"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 4 4'%3E%3Crect width='4' height='4' fill='%23a3ab93'/%3E%3C/svg%3E"}];</script>
+<script>
+const P = window.PAIRS, pct = c => (c*100).toFixed(1) + "%";
+document.querySelectorAll("img[data-src]").forEach(i => { i.src = P[+i.dataset.src.slice(1)].k; });
+const strip = document.getElementById("strip");
+P.slice(8, 15).forEach(p => { const i = new Image(); i.src = p.k; i.alt = ""; strip.append(i); });
+const q = document.getElementById("queue");
+P.slice(0, 6).forEach((p, n) => {
+  const kept = n === 2, row = document.createElement("div");
+  row.className = "row" + (n === 0 ? " cur" : "");
+  row.innerHTML = `<div class="ph"><img src="${p.k}" alt="kept: ${p.keep}"><span class="tag keep">Keep</span></div>
+    <div class="ph ${kept ? "stays" : ""}"><img src="${p.m}" alt="${p.move}"><span class="tag ${kept ? "stay" : "move"}">${kept ? "Stays" : "Move"}</span></div>
+    <div class="info2"><span class="sim low">${pct(p.cos)} similar</span><span>${p.cls}</span><span class="name">${p.keep}<br>${p.move}</span>
+    <div class="acts"><button type="button" class="btn secondary sm">${kept ? "Move it" : "Keep both"} <span class="kbd">K</span></button><button type="button" class="btn secondary sm">Swap <span class="kbd">S</span></button></div></div>`;
+  q.append(row);
+});
+const rest = document.createElement("div"); rest.className = "rest";
+rest.innerHTML = `<span class="thumbs">${P.slice(10, 15).map(p => `<img src="${p.m}" alt="">`).join("")}</span><span><b style="color:var(--ink)">91 more pairs</b> · matching pixels · moved with the rest</span><span class="grow"></span><button type="button" class="btn secondary sm">Show them</button>`;
+q.append(rest);
+// Tooltips: shown on hover and keyboard focus, hoverable, Esc hides (WCAG 1.4.13).
+// Positioned by script, not CSS anchor positioning, which macOS WebKit lacks.
+function place(btn, tip) {
+  if (!tip.matches(":popover-open")) tip.showPopover();
+  const b = btn.getBoundingClientRect(), t = tip.getBoundingClientRect(), gap = 10;
+  let top = b.top - t.height - gap, below = top < 8;
+  if (below) top = b.bottom + gap;
+  const left = Math.min(Math.max(8, b.left + b.width / 2 - t.width / 2), innerWidth - t.width - 8);
+  tip.style.top = top + "px"; tip.style.left = left + "px";
+  tip.style.setProperty("--ax", (b.left + b.width / 2 - left) + "px");
+  tip.classList.toggle("below", below);
+}
+const hide = tip => tip.matches(":popover-open") && tip.hidePopover();
+document.querySelectorAll(".tipw").forEach(w => {
+  const btn = w.querySelector(".info"), tip = w.querySelector(".tip");
+  tip.setAttribute("popover", "manual");
+  w.addEventListener("pointerenter", () => place(btn, tip));
+  w.addEventListener("pointerleave", () => { if (!btn.matches(":focus-visible")) hide(tip); });
+  btn.addEventListener("focus", () => place(btn, tip));
+  btn.addEventListener("blur", () => hide(tip));
+});
+document.addEventListener("keydown", e => { if (e.key === "Escape") document.querySelectorAll(".tip").forEach(hide); });
+document.addEventListener("scroll", () => document.querySelectorAll(".tip").forEach(hide), true);
+</script>
+</body>
+</html>

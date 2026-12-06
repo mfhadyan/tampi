@@ -119,8 +119,14 @@ pub fn cmd_pairs_suggest(
     let mut encoder = OnnxEncoder::new(&model, mode.intra_threads())?;
     eprintln!("model {} ({})", model.display(), encoder.model_id());
     let printer = ProgressPrinter::new();
-    let features =
-        extract_features(&scanned.images, &mut encoder, mode, &|p| printer.on_progress(p), &AtomicBool::new(false))?;
+    let features = extract_features(
+        &scanned.images,
+        &mut encoder,
+        mode,
+        &|p| printer.on_progress(p),
+        &AtomicBool::new(false),
+        &AtomicBool::new(false),
+    )?;
 
     let wanted: Vec<&str> = scanned
         .classes

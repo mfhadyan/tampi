@@ -1,0 +1,22 @@
+[package]
+name = "tampi-app"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+description = "Tampi desktop app"
+publish = false
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tampi-core = { path = "../crates/tampi-core" }
+tauri = { version = "2", features = ["protocol-asset"] }
+tauri-plugin-dialog = "2"
+tauri-plugin-opener = "2"
+chrono = { version = "0.4", default-features = false, features = ["std"] }
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1"
+
+[dev-dependencies]
+tempfile = "3"

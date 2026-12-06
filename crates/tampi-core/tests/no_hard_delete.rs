@@ -2,7 +2,8 @@
 fn library_code_never_hard_deletes() {
     let banned = ["remove_file", "remove_dir_all", "remove_dir("];
     let mut hits = Vec::new();
-    let mut stack = vec![std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src")];
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+    let mut stack = vec![root.join("src"), root.join("../../src-tauri/src")];
     while let Some(dir) = stack.pop() {
         for e in std::fs::read_dir(&dir).unwrap() {
             let p = e.unwrap().path();

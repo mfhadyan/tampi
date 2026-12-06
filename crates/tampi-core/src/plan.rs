@@ -9,7 +9,7 @@ use crate::compare::Thresholds;
 use crate::error::{Error, Result};
 use crate::fsutil::{check_destination, path_key};
 use crate::keeper::{KeepRule, pick_keeper};
-use crate::report::{REPORT_VERSION, RunReport};
+use crate::report::{Group, REPORT_VERSION, RunReport};
 
 pub const PLAN_VERSION: u32 = 1;
 
@@ -63,6 +63,57 @@ fn fnv1a_hex(bytes: &[u8]) -> String {
     format!("{h:016x}")
 }
 
+/// The rows of one group when `keeper` is kept: Keep first, then the others by path, each Move or Check
+/// by its own score against `keeper`. `build_plan` and the app's swap both use this rule.
+pub fn group_rows(report: &RunReport, group: &Group, keeper: usize) -> Result<Vec<PlanRow>> {
+    if let Some(&bad) = group.members.iter().find(|&&m| m >= report.images.len()) {
+        return Err(Error::Cleanup(format!("group {} names image {bad}, which the report lacks", group.id)));
+    }
+    if !group.members.contains(&keeper) {
+        return Err(Error::Cleanup(format!("image {keeper} is not in group {}", group.id)));
+    }
+    let thresholds = report.settings.thresholds;
+    let keeper_rec = &report.images[keeper];
+    let mut rows = vec![PlanRow {
+        group_id: group.id,
+        class: keeper_rec.class.clone(),
+        action: Action::Keep,
+        rel_path: keeper_rec.rel_path.clone(),
+        keeper: keeper_rec.rel_path.clone(),
+        cosine: None,
+        hamming: None,
+        file_size: keeper_rec.file_size,
+    }];
+
+    let mut others: Vec<usize> = group.members.iter().copied().filter(|&m| m != keeper).collect();
+    others.sort_by(|&a, &b| report.images[a].rel_path.cmp(&report.images[b].rel_path));
+    for m in others {
+        let (a, b) = (m.min(keeper), m.max(keeper));
+        let pair = group
+            .pairs
+            .iter()
+            .find(|p| p.a == a && p.b == b)
+            .ok_or_else(|| Error::Cleanup(format!("group {} has no score for images {a} and {b}", group.id)))?;
+        let rec = &report.images[m];
+        let action = if !group.cross_class && thresholds.accepts(pair.cosine, pair.hamming) {
+            Action::Move
+        } else {
+            Action::Check
+        };
+        rows.push(PlanRow {
+            group_id: group.id,
+            class: rec.class.clone(),
+            action,
+            rel_path: rec.rel_path.clone(),
+            keeper: keeper_rec.rel_path.clone(),
+            cosine: Some(pair.cosine),
+            hamming: Some(pair.hamming),
+            file_size: rec.file_size,
+        });
+    }
+    Ok(rows)
+}
+
 /// Turns a run report into a plan. Fails if the destination is unsafe or the report is inconsistent.
 pub fn build_plan(
     report: &RunReport,
@@ -89,45 +140,7 @@ pub fn build_plan(
         if let Some(&bad) = group.members.iter().find(|&&m| m >= report.images.len()) {
             return Err(Error::Cleanup(format!("group {} names image {bad}, which the report lacks", group.id)));
         }
-        let keeper = pick_keeper(&report.images, &group.members, rule);
-        let keeper_rec = &report.images[keeper];
-        rows.push(PlanRow {
-            group_id: group.id,
-            class: keeper_rec.class.clone(),
-            action: Action::Keep,
-            rel_path: keeper_rec.rel_path.clone(),
-            keeper: keeper_rec.rel_path.clone(),
-            cosine: None,
-            hamming: None,
-            file_size: keeper_rec.file_size,
-        });
-
-        let mut others: Vec<usize> = group.members.iter().copied().filter(|&m| m != keeper).collect();
-        others.sort_by(|&a, &b| report.images[a].rel_path.cmp(&report.images[b].rel_path));
-        for m in others {
-            let (a, b) = (m.min(keeper), m.max(keeper));
-            let pair = group
-                .pairs
-                .iter()
-                .find(|p| p.a == a && p.b == b)
-                .ok_or_else(|| Error::Cleanup(format!("group {} has no score for images {a} and {b}", group.id)))?;
-            let rec = &report.images[m];
-            let action = if !group.cross_class && thresholds.accepts(pair.cosine, pair.hamming) {
-                Action::Move
-            } else {
-                Action::Check
-            };
-            rows.push(PlanRow {
-                group_id: group.id,
-                class: rec.class.clone(),
-                action,
-                rel_path: rec.rel_path.clone(),
-                keeper: keeper_rec.rel_path.clone(),
-                cosine: Some(pair.cosine),
-                hamming: Some(pair.hamming),
-                file_size: rec.file_size,
-            });
-        }
+        rows.extend(group_rows(report, group, pick_keeper(&report.images, &group.members, rule))?);
     }
 
     Ok(Plan {
@@ -263,7 +276,7 @@ pub fn summarize(plan: &Plan) -> Vec<ClassSummary> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::report::{Group, PairScore};
+    use crate::report::PairScore;
     use crate::test_util::{record, test_report};
 
     fn pair(a: usize, b: usize, cosine: f32, hamming: u32) -> PairScore {
@@ -310,6 +323,37 @@ mod tests {
         assert_eq!(plan.report_hash, fnv1a_hex(b"{}"));
         assert_eq!(plan.report_hash.len(), 16);
         plan.validate().unwrap();
+    }
+
+    #[test]
+    fn group_rows_rescores_against_another_keeper() {
+        let (_tmp, _root, _dest, report) = fixture(standard_pairs());
+        let rows = group_rows(&report, &report.groups[0], 1).unwrap();
+        let actions: Vec<_> = rows.iter().map(|r| (r.action, r.rel_path.as_str())).collect();
+        assert_eq!(actions, [(Action::Keep, "cat/b.jpg"), (Action::Move, "cat/a.jpg"), (Action::Move, "cat/c.jpg")]);
+        assert!(rows.iter().all(|r| r.keeper == "cat/b.jpg"));
+        assert_eq!(rows[2].cosine, Some(0.975));
+    }
+
+    #[test]
+    fn group_rows_with_the_picked_keeper_match_build_plan() {
+        let (_tmp, root, dest, report) = fixture(standard_pairs());
+        let plan = build(&report, &root, &dest).unwrap();
+        assert_eq!(group_rows(&report, &report.groups[0], 0).unwrap(), plan.rows);
+    }
+
+    #[test]
+    fn group_rows_refuses_a_keeper_outside_the_group() {
+        let (_tmp, _root, _dest, report) = fixture(standard_pairs());
+        assert!(matches!(group_rows(&report, &report.groups[0], 7), Err(Error::Cleanup(_))));
+    }
+
+    #[test]
+    fn group_rows_refuses_a_member_the_report_lacks() {
+        let (_tmp, _root, _dest, mut report) = fixture(standard_pairs());
+        report.groups[0].members.push(9);
+        assert!(matches!(group_rows(&report, &report.groups[0], 0), Err(Error::Cleanup(_))));
+        assert!(matches!(group_rows(&report, &report.groups[0], 9), Err(Error::Cleanup(_))));
     }
 
     #[test]
