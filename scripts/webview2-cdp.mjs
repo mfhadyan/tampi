@@ -1,3 +1,5 @@
+// WARNING: while the debug port is open, any process on this computer can drive the app through it (Move and Undo included).
+// Close the app when you are done and run `Remove-Item Env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS`; the variable outlives the app in that PowerShell session.
 // Dev only: drives the real WebView2 window of `npm run tauri dev` (or `-- --release`) through the Chrome DevTools
 // Protocol, for the evidence in docs/ui-evidence.md. Start the app with the debugging port open:
 //   $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS='--remote-debugging-port=9223'; npm run tauri dev
@@ -13,12 +15,21 @@ import { readFile } from 'node:fs/promises'
 
 const args = process.argv.slice(2)
 const port = args[0] === '--port' ? args.splice(0, 2)[1] : '9223'
+if (!args.length || args[0] === '-h' || args[0] === '--help') {
+  console.error('usage: node scripts/webview2-cdp.mjs [--port 9223] (-e "<script body>" | <file>)
+The app must be running with WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port=<port>.')
+  process.exit(2)
+}
 const body = args[0] === '-e' ? args[1] : await readFile(args[0], 'utf8')
 
-const page = (await (await fetch(`http://127.0.0.1:${port}/json`)).json()).find((t) => t.type === 'page')
+const page = (await (await fetch(`http://127.0.0.1:${port}/json`, { signal: AbortSignal.timeout(5000) })).json()).find((t) => t.type === 'page')
 if (!page) throw new Error(`no page target on port ${port}`)
 const ws = new WebSocket(page.webSocketDebuggerUrl)
-await new Promise((ok, fail) => ((ws.onopen = ok), (ws.onerror = fail)))
+await new Promise((ok, fail) => {
+  const t = setTimeout(() => fail(new Error(`no answer from the page on port ${port} after 5 s`)), 5000)
+  ws.onopen = () => (clearTimeout(t), ok())
+  ws.onerror = fail
+})
 let id = 0
 const pending = new Map()
 ws.onmessage = (m) => {

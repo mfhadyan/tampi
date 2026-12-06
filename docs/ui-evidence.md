@@ -366,7 +366,7 @@ Measured in Task 14, in the real app on a copy of the owner's data (9,769 images
 | Measurement | Rule | Result |
 |---|---|---|
 | Setup time estimate vs. actual scan time (fast and background) | the estimate beside real scan times, within ±30% | **Pass.** Fast: Setup said "about 14 min" (0.08 s an image, 782 s); Scan to Review took 827.5 s, 13.8 min (+6%). Background: Setup said "about 23 min" (0.14 s an image, 1,368 s); it took 1,551.9 s, 25.9 min (+13%). Both in the release build; the rates in `format.ts` stay. A repeat Fast run while other programs kept about 5 of the 8 cores busy took 1,553 s (+99%). The debug build (`npm run tauri dev`) read 2.4 images a second: 0.42 s an image, about 68 min for this dataset. |
-| Scroll test on a first-pass-sized list (about 1,759 pairs): p95 frame time, longest blank image | p95 <= 33 ms, blank <= 1,000 ms | **Fails at the default window size; the owner decides.** See the table below. |
+| Scroll test on a first-pass-sized list (about 1,759 pairs): p95 frame time, longest blank image | p95 <= 33 ms, blank <= 1,000 ms | **Pass after R15** (`content-visibility` removed; pages hold at most 100 rows): p95 19.6 ms at 1280x800 and 19.3 ms at 1536x802 without it. See the table below. |
 | Scan again as Done's primary action (the second pass) | a second pass finds more | **Pass.** After the keyboard run moved 1,759 files, Scan again on the 8,010 left found 147 groups · **295 to move** · 186 stay, with 204 look-alikes. The CLI's second pass also found 147 groups and moved 295. It took 609.0 s against "about 11 min" (641 s, −5%). |
 
 Scroll test (`tampiScrollTest()` on All pairs: 1,759 pairs, 3,518 real photos, 2,000 px/s, dark; WebView2 window visible). As built, rows have `content-visibility: auto`. "Off" adds `.row{content-visibility:visible}` first; rendering every row then cost 60-77 ms once.
@@ -397,3 +397,28 @@ For the owner: each change below altered the approved mockup a little because a 
 10. **The rest line counts only pairs that will move.** A matching-pixel pair the user kept back is no longer in "N more pairs … moved with the rest", and its thumbnails come from the same list.
 11. **LargeView opens with focus on Close.** The dialog opened before its content rendered, so the browser focused the dialog box itself and drew its own ring around it; it now renders first, and Close gets the app's 3px ring.
 12. **Review rows no longer use `content-visibility: auto`** (Task 14, ruling R15). The design asked for it on rows; measurement removed it. In WebView2 on the 1,759-pair list it made scrolling slower: p95 35.4 ms with it, 19.6 ms without, at 1280x800. It changes no pixels. Without it, every row renders when a list opens: All pairs took 660 ms to the next frame instead of 276 ms. No thumbnail cache was added.
+
+## Fix wave (after the final review, 2026-12-06)
+
+**The CSP, in the release build.** `npm run tauri build -- --no-bundle`, then `target/release/tampi-app.exe` with `--remote-debugging-port=9223` (WebView2 on the laptop in `docs/benchmarks.md`), driven over CDP on `D:\tampi-check\ds` (a test copy, 9,769 images). `tauri dev` never applied the CSP; this build does.
+
+| Check | Result |
+|---|---|
+| CSP is in force | A fetch to `https://example.com/` was blocked by `connect-src`; an image from it was blocked by `img-src 'self' data: asset: http://asset.localhost`. Both were the only violations. |
+| Console and violations, Home load (after a cache-ignoring reload) | 0 messages |
+| Console and violations, Setup on `ds` | 0 CSP violations; 1 `GenericIssue` (not a CSP issue) |
+| Home's recent thumbnail (`asset:`) | 1 of 1 loaded (`http://asset.localhost/...`) |
+| Keep select arrow (`data:` SVG) | background image set; a `data:` image loads (`img-src` has `data:` now). Before the change a release build blocked it. |
+| IPC (`invoke`) | Home listed the recent folder; Setup read the dataset: 9,769 images, "about 14 min" |
+| Scan Channel | Scan started: progress read 72, 96, 120 of 9,769 ("Reading images"). Cancel returned to Setup. |
+
+**Screens changed in the fix wave** (`tampiEvidence()` at 1024x700, Chromium, dev mock, each in light and dark; every run `ok: true`, every check that applies passed):
+
+| State | Light | Dark |
+|---|---|---|
+| `?screen=setup` (Scan enabled once the default folder is checked) | ok, 9 of 9 pass | ok, 9 of 9 pass |
+| `?screen=setup&state=desterr` (the default folder is refused on arrival; Scan disabled) | ok, 9 of 9 pass | ok, 9 of 9 pass |
+| `?screen=done&state=moving`, after `tampiClose()` (the one-line notice shows) | ok, 6 pass, 3 n/a | ok, 6 pass, 3 n/a |
+| `?screen=review` | ok, 8 pass, 1 n/a | ok, 8 pass, 1 n/a |
+
+Close during a move: `tampiClose()` with a move running shows "Files are being moved or put back. The window can close when that finishes." and offers no Close anyway. With `?state=slowedit`, Keep both then `tampiClose()` at once: no dialog for the first 100 ms, then "Discard 1 change?" at 1,315 ms, after the edit landed.

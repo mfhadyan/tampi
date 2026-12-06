@@ -10,6 +10,19 @@ export const undoAsk = (moved: number | null): Ask => ({
   cancel: 'Cancel',
 })
 
+export const MOVING_LINE = 'Files are being moved or put back. The window can close when that finishes.'
+
+export type CloseStep = { kind: 'allow' } | { kind: 'busy'; line: string } | { kind: 'settle' } | { kind: 'ask'; ask: Ask }
+
+/** What closing the window does. Moving or putting back files is never interrupted, and no "close anyway" is offered.
+ *  `editing` is a Keep both or Swap still in flight: wait for it ('settle'), then decide again. */
+export const closeStep = (screen: string, changes: number, moving: boolean, editing: boolean): CloseStep => {
+  if (moving) return { kind: 'busy', line: MOVING_LINE }
+  if (screen === 'review' && editing) return { kind: 'settle' }
+  const ask = closeAsk(screen, changes)
+  return ask ? { kind: 'ask', ask } : { kind: 'allow' }
+}
+
 /** Closing the window asks only on Review with unapplied edits; anywhere else it just closes. */
 export const closeAsk = (screen: string, changes: number): Ask | null =>
   screen === 'review' && changes > 0

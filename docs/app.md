@@ -105,6 +105,7 @@ Send back the whole `target/ui-evidence/` folder, the console output of step 7 i
   - `await tampiEvidence()` runs the same checks;
   - `tampiEvidence.focused()` reads the focus ring after a Tab;
   - `await tampiScrollTest()` scrolls Review's list and reports frame times.
-- **On Windows**, `scripts/webview2-cdp.mjs` drives the real window through the Chrome DevTools Protocol. Start the app with `$env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS='--remote-debugging-port=9223'; npm run tauri dev`. The script's header shows how to use it.
+- **On Windows**, `scripts/webview2-cdp.mjs` drives the real window through the Chrome DevTools Protocol. Start the app with `$env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS='--remote-debugging-port=9223'; npm run tauri dev`. The script's header shows how to use it. **While that port is open, any program on this computer can drive the app, Move and Undo included.** Close the app when you are done, then run `Remove-Item Env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS`: the variable outlives the app in that PowerShell session.
+- **`tauri dev` runs without the Content-Security-Policy**: Tauri applies it only to the built app's own protocol. To check it, run `npm run tauri build -- --no-bundle` and open `target/release/tampi-app.exe`.
 
 None of these are in a release build.

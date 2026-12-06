@@ -38,6 +38,11 @@ async fn blocking<T: Send + 'static>(
         .map_err(|e| e.to_string())
 }
 
+/// Runs disk work off the main thread: a recent folder on a dead network share must not freeze the window.
+async fn off_main<T: Send + 'static>(f: impl FnOnce() -> CmdResult<T> + Send + 'static) -> CmdResult<T> {
+    tauri::async_runtime::spawn_blocking(f).await.map_err(|e| e.to_string())?
+}
+
 #[derive(Debug, Deserialize)]
 pub struct ScanConfig {
     pub root: String,
@@ -148,9 +153,12 @@ pub async fn undo(app: AppHandle, dest: String) -> CmdResult<UndoResult> {
 }
 
 #[tauri::command(rename_all = "snake_case")]
-pub fn model() -> ModelStatus {
-    let path = model_path();
-    ModelStatus { found: path.is_file(), path: path.to_string_lossy().into_owned() }
+pub async fn model() -> CmdResult<ModelStatus> {
+    off_main(|| {
+        let path = model_path();
+        Ok(ModelStatus { found: path.is_file(), path: path.to_string_lossy().into_owned() })
+    })
+    .await
 }
 
 fn recent_file(app: &AppHandle) -> CmdResult<PathBuf> {
@@ -178,31 +186,46 @@ pub async fn open_dataset(app: AppHandle, root: String) -> CmdResult<Dataset> {
 }
 
 #[tauri::command(rename_all = "snake_case")]
-pub fn recent(app: AppHandle) -> CmdResult<Vec<Recent>> {
-    let list = recent::load(&recent_file(&app)?);
-    list.iter().filter(|r| !r.missing).for_each(|r| allow(&app, &r.root));
-    Ok(list)
+pub async fn recent(app: AppHandle) -> CmdResult<Vec<Recent>> {
+    off_main(move || {
+        let list = recent::load(&recent_file(&app)?);
+        list.iter().filter(|r| !r.missing).for_each(|r| allow(&app, &r.root));
+        Ok(list)
+    })
+    .await
 }
 
 #[tauri::command(rename_all = "snake_case")]
-pub fn forget(app: AppHandle, root: String) -> CmdResult<Vec<Recent>> {
-    let file = recent_file(&app)?;
-    let list = recent::forget(recent::load(&file), &root);
-    recent::save(&file, &list).map_err(|e| format!("cannot save {}: {e}", file.display()))?;
-    Ok(list)
+pub async fn forget(app: AppHandle, root: String) -> CmdResult<Vec<Recent>> {
+    off_main(move || {
+        let file = recent_file(&app)?;
+        let list = recent::forget(recent::load(&file), &root);
+        recent::save(&file, &list).map_err(|e| format!("cannot save {}: {e}", file.display()))?;
+        Ok(list)
+    })
+    .await
 }
 
 #[tauri::command(rename_all = "snake_case")]
-pub fn check_dest(root: String, dest: String) -> CmdResult<()> {
-    plain(absolute(&PathBuf::from(root)).and_then(|r| tampi_core::fsutil::check_destination(&r, &PathBuf::from(dest))))
+pub async fn check_dest(root: String, dest: String) -> CmdResult<()> {
+    off_main(move || {
+        plain(
+            absolute(&PathBuf::from(root))
+                .and_then(|r| tampi_core::fsutil::check_destination(&r, &PathBuf::from(dest))),
+        )
+    })
+    .await
 }
 
 #[tauri::command(rename_all = "snake_case")]
-pub fn open_path(app: AppHandle, path: String) -> CmdResult<()> {
-    if !std::path::Path::new(&path).is_dir() {
-        return Err(format!("{path} is not a folder"));
-    }
-    app.opener().open_path(&path, None::<&str>).map_err(|e| format!("cannot open {path}: {e}"))
+pub async fn open_path(app: AppHandle, path: String) -> CmdResult<()> {
+    off_main(move || {
+        if !std::path::Path::new(&path).is_dir() {
+            return Err(format!("{path} is not a folder"));
+        }
+        app.opener().open_path(&path, None::<&str>).map_err(|e| format!("cannot open {path}: {e}"))
+    })
+    .await
 }
 
 /// Debug builds only: the UI's evidence checks write their JSON to `<workspace>/target/ui-evidence/`.

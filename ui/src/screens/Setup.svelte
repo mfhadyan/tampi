@@ -10,7 +10,22 @@
 
   let destError = $state('')
   const images = $derived(selectedImages(dataset.classes, settings.classes))
-  const canScan = $derived(images > 0 && settings.dest !== '')
+  let checked = $state('') // the Move to folder check_destination accepted; Scan waits for it
+  const canScan = $derived(images > 0 && settings.dest !== '' && checked === settings.dest)
+
+  // The default folder is checked on arrival, so a refusal shows now and not after the whole scan.
+  $effect(() => {
+    const d = settings.dest
+    if (!d) return
+    checkDest(dataset.root, d).then(
+      () => {
+        if (settings.dest === d) [checked, destError] = [d, '']
+      },
+      (e) => {
+        if (settings.dest === d) [checked, destError] = ['', String(e).split('\n')[0]]
+      },
+    )
+  })
 
   async function change() {
     try {
@@ -18,9 +33,10 @@
       if (typeof picked !== 'string') return
       await checkDest(dataset.root, picked)
       settings.dest = picked
+      checked = picked
       destError = ''
     } catch (e) {
-      destError = String(e)
+      destError = String(e).split('\n')[0]
     }
   }
 </script>

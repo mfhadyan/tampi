@@ -268,6 +268,22 @@ mod tests {
     }
 
     #[test]
+    fn swap_onto_a_kept_back_photo_and_back_keeps_it_kept_back() {
+        let mut f = fixture();
+        f.review.set_stays("cat/b.jpg", true).unwrap();
+        // b becomes the keeper, so it has no row; a and c now move.
+        assert_eq!(
+            summary(&f.review.swap(0, "cat/b.jpg").unwrap()),
+            [("cat/a.jpg", Action::Move, false), ("cat/c.jpg", Action::Move, false)]
+        );
+        // Back on a, b is a kept-back pair again.
+        assert_eq!(
+            summary(&f.review.swap(0, "cat/a.jpg").unwrap()),
+            [("cat/b.jpg", Action::Check, true), ("cat/c.jpg", Action::Check, false)]
+        );
+    }
+
+    #[test]
     fn swap_twice_restores_the_group() {
         let mut f = fixture();
         let before = f.review.rows();

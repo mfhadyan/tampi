@@ -152,6 +152,7 @@
 .skips .fn{flex:0 1 50%;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap} .skips .why{flex:1;min-width:0;color:var(--muted)}
 .done .row2{display:flex;gap:10px;margin-top:10px}
 /* confirm dialog */
+.notice{position:fixed;inset-inline:16px;bottom:16px;margin:0 auto;width:fit-content;max-width:calc(100vw - 32px);padding:10px 16px;border:1px solid var(--edge);border-radius:var(--r);background:var(--surface);color:var(--ink);font-size:14px;line-height:1.45;box-shadow:var(--shadow)}
 .confirm{border:1px solid var(--edge);border-radius:var(--r);background:var(--surface);color:var(--ink);padding:24px;width:min(440px,calc(100vw - 32px));box-shadow:var(--shadow)}
 .confirm::backdrop{background:rgba(0,0,0,.45)}
 .confirm h2{font-size:18px;margin:0 0 8px} .confirm p{margin:0 0 20px;font-size:14px;color:var(--muted);line-height:1.5}

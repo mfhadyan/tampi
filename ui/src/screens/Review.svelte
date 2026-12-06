@@ -10,8 +10,8 @@
   import PairRow from '../components/PairRow.svelte'
   import Segmented from '../components/Segmented.svelte'
 
-  let { dataset, data, settings = $bindable(), changes = $bindable(0), onback, onmoved, onfailed }: {
-    dataset: Dataset; data: ReviewData; settings: Settings; changes?: number
+  let { dataset, data, settings = $bindable(), changes = $bindable(0), moving = $bindable(false), onback, onmoved, onfailed }: {
+    dataset: Dataset; data: ReviewData; settings: Settings; changes?: number; moving?: boolean
     onback: () => void; onmoved: (r: ApplyResult) => void; onfailed: (error: string) => void
   } = $props()
 
@@ -44,6 +44,19 @@
   $effect(() => {
     changes = n
   })
+  $effect(() => {
+    moving = busy === 'move'
+  })
+
+  /** For the close prompt: resolves when no Keep both or Swap is in flight, with the counts up to date. */
+  export async function settled() {
+    while (editing) await editing
+    await tick()
+  }
+  /** For the close prompt: whether an edit is in flight right now. */
+  export function isEditing() {
+    return editing !== null
+  }
 
   const oneLine = (e: unknown) => String(e).split('\n')[0]
   const title = (v: View) => (v.kind === 'lookalikes' ? 'Look-alikes' : v.kind === 'all' ? 'All pairs' : v.name)

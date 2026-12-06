@@ -5,7 +5,7 @@
   import Confirm from '../components/Confirm.svelte'
 
   // result is null after a failed move: `error` is then the one line to show, and Undo is the way back.
-  let { dataset, result, dest, error = '', onrescan }: { dataset: Dataset; result: ApplyResult | null; dest: string; error?: string; onrescan: (d: Dataset) => void } = $props()
+  let { dataset, result, dest, error = '', moving = $bindable(false), onrescan }: { dataset: Dataset; result: ApplyResult | null; dest: string; error?: string; moving?: boolean; onrescan: (d: Dataset) => void } = $props()
 
   let confirm: ReturnType<typeof Confirm>
   let busy = $state(false) // one Undo (or Scan again) at a time: a second click cannot ask or run again
@@ -34,8 +34,13 @@
   const doUndo = () =>
     run(async () => {
       if (!(await confirm.ask(undoAsk(result ? result.moved : null)))) return
-      const r = await undo(dest)
-      restored = { n: r.restored, skipped: r.skipped }
+      moving = true // the window must not close while files are put back
+      try {
+        const r = await undo(dest)
+        restored = { n: r.restored, skipped: r.skipped }
+      } finally {
+        moving = false
+      }
     })
   const scanAgain = () => run(async () => onrescan(await openDataset(dataset.root)))
   const openFolder = () => run(() => openPath(dest))
