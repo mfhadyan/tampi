@@ -54,8 +54,8 @@ One table per screen, filled in by Tasks 9, 10, 12 and 13 with the same nine che
 |---|---|---|---|---|
 | Home | all nine | Task 9 (below) | pass x4, 2 states (Task 14, below) | owner run pending |
 | Setup | all nine | Task 9 (below) | pass x4 (Task 14, below) | owner run pending |
-| Scanning | all nine | Task 10 (below) | pass x4, 3 states; Comparing in 3 of 4 runs (Task 14, below) | owner run pending |
-| Review | all nine, `.ph` >= 200px | Task 12 (below) | pass x4, 5 states; the scroll test fails at 1280x800 (Task 14, below) | owner run pending |
+| Scanning | all nine | Task 10 (below) | pass x4, 4 states (Task 14, below) | owner run pending |
+| Review | all nine, `.ph` >= 200px | Task 12 (below) | pass x4, 5 states; the scroll test fails at 1280x800 (Task 14, below); in pages: pass x4, 4 page states (Task 15, below) | owner run pending |
 | Done | all nine | Task 13 (below) | pass x4, 3 real states and 3 mock states (Task 14, below) | owner run pending |
 
 ### Home and Setup (Task 9)
@@ -194,15 +194,25 @@ Every cell is pass x4 and every run had `ok: true`. `[n]` is how many elements t
 |---|---|---|---|---|---|---|---|
 | segments | n/a | n/a | pass x4 [2] | n/a | n/a | n/a | n/a |
 | controls | n/a | n/a | pass x4 [4] | n/a | n/a | n/a | n/a |
-| nowrap | pass x4 [2] | pass x4 [3] | pass x4 [15] | pass x4 [6] | pass x4 [6] | pass x4 [8] | pass x3 [5] |
-| sizes | pass x4 [2] | pass x4 [3] | pass x4 [26] | pass x4 [4] | pass x4 [4] | pass x4 [8] | pass x3 [4] |
-| contrast-text | pass x4 [4] | pass x4 [6] | pass x4 [37] | pass x4 [7] | pass x4 [7] | pass x4 [11] | pass x3 [4] |
-| contrast-edges | pass x4 [1] | pass x4 [1] | pass x4 [10] | pass x4 [1] | pass x4 [1] | pass x4 [2] | pass x3 [1] |
+| nowrap | pass x4 [2] | pass x4 [3] | pass x4 [15] | pass x4 [6] | pass x4 [6] | pass x4 [8] | pass x4 [5] |
+| sizes | pass x4 [2] | pass x4 [3] | pass x4 [26] | pass x4 [4] | pass x4 [4] | pass x4 [8] | pass x4 [4] |
+| contrast-text | pass x4 [4] | pass x4 [6] | pass x4 [37] | pass x4 [7] | pass x4 [7] | pass x4 [11] | pass x4 [4] |
+| contrast-edges | pass x4 [1] | pass x4 [1] | pass x4 [10] | pass x4 [1] | pass x4 [1] | pass x4 [2] | pass x4 [1] |
 | tooltips | n/a | n/a | pass x4 [5 tips] | n/a | n/a | n/a | n/a |
-| motion | pass x4 [1] | pass x4 [1] | pass x4 [1] | pass x4 [1] | pass x4 [1] | pass x4 [1] | pass x3 [1] |
-| layout | pass x4 [1] | pass x4 [1] | pass x4 [1] | pass x4 [1] | pass x4 [1] | pass x4 [1] | pass x3 [1] |
+| motion | pass x4 [1] | pass x4 [1] | pass x4 [1] | pass x4 [1] | pass x4 [1] | pass x4 [1] | pass x4 [1] |
+| layout | pass x4 [1] | pass x4 [1] | pass x4 [1] | pass x4 [1] | pass x4 [1] | pass x4 [1] | pass x4 [1] |
 
-Scanning, Paused and the Cancel dialog were measured during a debug-build scan; the page is the same in both builds. Comparing lasts about 1.5 s on this dataset (826.1 s to 827.5 s into the scan). The four runs take longer than that, so it was caught in 3 of them: 1440x900 light and dark, and 1024x700 light. The 1024x700 dark run started after Review had opened and measured Review while its 1,180 rows were first rendering. In that run the three tips did not open on focus. On the settled Review all three pass in every run (table below). The Home recent's thumbnail loaded (`naturalWidth` 1024). The Scanning strip showed 7 of 7 images loaded.
+Scanning, Paused and the Cancel dialog were measured during a debug-build scan; the page is the same in both builds. The Home recent's thumbnail loaded (`naturalWidth` 1024). The Scanning strip showed 7 of 7 images loaded.
+
+Comparing lasts about 1.5 s on this dataset (826.1 s to 827.5 s into the scan), less than four runs take. One scan caught 1440x900 light and dark and 1024x700 light. Its fourth run, 1024x700 dark, started after Review had opened, so it was missing.
+
+Task 15 captured it in a fresh release-build scan (WebView2, `ds`, Fast): the view was set to 1024x700 dark before the scan began, the script polled every 30 ms, and `tampiEvidence()` ran the moment "Comparing" showed (886 s into the scan, and the same second the script saw it). `ok: true`: nowrap 5, sizes 4, contrast-text 4, contrast-edges 1, motion 1, layout 1, the same counts as the other three runs; segments, controls and tooltips do not apply to Scanning. Comparing is now measured in all four runs. (The first notes of Task 14's fix round also said it had caught this run twice, but the build ledger records it as not captured, so those two are not counted: the only measurement behind this cell is Task 15's.)
+
+**Tips on Review during its first render (fix round 1).** Two runs had reported "focus did not open" on Review just after it opened. Both had a cause outside the app; neither was a page that was not ready.
+- **Three tips, in two reports.** Two of the driver's clients ran `tampiEvidence()` at the same moment. A script I thought had ended was still connected, and both printed "comparing evidence" at 09:38:46. Two checks running together close each other's tips with their own Esc and blur, and their sizes and schemes cross (a run set to light reported dark). `scripts/webview2-cdp.mjs` now says to run one client at a time.
+- **One tip, one client.** The window lost the system focus while the check waited on a focused *i*. WebView2 then blurs the focused button, and the app rightly closes its tip. The next tips ran without focus, which explains the run's note "focus and blur were dispatched". Reproduced on purpose: a second WebView2 window opened from that *i*'s focus handler gave exactly that result, one tip with "focus did not open" and the same note.
+- **No app bug was found.** Review was measured the moment it opened in fresh scans: 3 runs with the old rows and 3 runs, without the system focus, with the new ones (below). Another 30 runs followed a regroup (Strict, Balanced, Loose), each re-rendering up to 2,149 rows, 18 of them without the system focus. All passed, with every tip measured.
+- **What the check does now.** It reports the real cause: when the window loses focus during the wait, the failure reads "the window lost focus during the check; run it again", not "focus did not open". Each tooltip failure also names its *i* by its label. Shown by blurring the button as a focus loss does: the check reported the new message, and the next run passed.
 
 Review on the real list (1,180 look-alikes, so 1,180 rows and 2,360 `.ph`):
 
@@ -275,6 +285,54 @@ The protocol cannot drive four things: the native folder picker, dropping a fold
   - Shift+Tab once reaches Move 1,759 files (solid ring). Enter: Done in 8.1 s, "1,759 files moved · 8,010 images left". That is the CLI's first pass exactly: 1,759 moved, 8,010 left.
 - Done: Tab, Enter on Scan again; Setup. The left arrow on Mode picks Fast ("8,010 images · about 11 min"); Tab to Scan, Enter. This second pass is under Data.
 
+### Review in pages (Task 15)
+
+Owner decision, 2026-12-01: every Review list is paged (Look-alikes, All pairs, each class). Per page is a radio group (20, 50, 100; default 50) in the queue's header with its own *i*; Previous, "Page X of Y" and Next sit at the bottom of the list; PageUp and PageDown turn pages. A page holds at most 100 rows (200 `.ph`), so the endless-scroll test was not run again: the list it measured no longer exists.
+
+**Chromium** (the pane, Chrome 156, device pixel ratio 1.25), the 1,759-pair mock (`?screen=review&state=large`: 587 look-alikes, so Look-alikes has 12 pages of 50, 6 of 100 and 30 of 20, and All pairs 36, 18 and 88). Every cell is pass in all four runs (1440x900 and 1024x700, light and dark), and every run had `ok: true`. `[n]` is how many elements the check measured. `controls` does not apply on Review. The narrowest `.ph` is 464.6px at 1440x900 and 256.6px at 1024x700 (the rule is 200px).
+
+| Check | Look-alikes page 1, 50 per page (50 rows) | Page 1, 100 per page (a full page) | Look-alikes last page, 50 per page (37 rows, rest line shown) | All pairs last page, 100 per page (59 rows) |
+|---|---|---|---|---|
+| segments | pass x4 [2] | pass x4 [2] | pass x4 [2] | pass x4 [2] |
+| nowrap | pass x4 [219] | pass x4 [419] | pass x4 [168] | pass x4 [255] |
+| sizes | pass x4 [122] | pass x4 [222] | pass x4 [97] | pass x4 [139] |
+| contrast-text | pass x4 [498] | pass x4 [948] | pass x4 [384] | pass x4 [578] |
+| contrast-edges | pass x4 [107] | pass x4 [207] | pass x4 [83] | pass x4 [124] |
+| tooltips | pass x4 [3 tips] | pass x4 [3 tips] | pass x4 [3 tips] | pass x4 [2 tips] |
+| motion | pass x4 [1] | pass x4 [1] | pass x4 [1] | pass x4 [1] |
+| layout (page, and `.ph` >= 200px) | pass x4 [101] | pass x4 [201] | pass x4 [75] | pass x4 [119] |
+
+The new *i* is one of the three tips (sensitivity, look-alikes, per page); All pairs has two because its heading has no *i*. The pane had no system focus, so the tooltip check dispatched focus and blur (its note says so); the Tab walk below used real focus. Both new groups are in `segments` (2 fieldsets: Sensitivity and Per page) and the pager buttons in `sizes`; the rest line counts under `contrast-edges` only on the last page (83, against 107 on page 1 with 50 rows less).
+
+**Real keys** (the pane, 1024x700 light):
+- Tab from the top, each stop read with `tampiEvidence.focused()`: Back, the sensitivity *i*, the radio group (on Balanced), Look-alikes, All pairs, the 6 classes, the look-alikes *i*, the per-page *i*, then the per-page radio group on its checked label "50". Every stop had a solid 2.4px outline (3 device pixels) and `pass: true`.
+- Shift+Tab from the top: Move 1,759 files, then Next, then Swap of the 50th row. Previous is skipped because it is disabled on page 1 (`disabled: true`).
+- Down 49 times: the 50th pair of page 1 has the ring, in view, with the list scrolled 13,883px. Down once more: Page 2 of 12, ring on its first pair, list at the top, ring in view. Up once: Page 1 of 12, ring on the 50th pair, scrolled to 13,883px again, in view. So the ring, the page and the scroll all crossed the boundary by themselves, both ways.
+- PageDown: Page 2, ring on the first pair, list at the top. PageDown twice more: Page 4. PageUp: Page 3. Every time the ring is on the page's first row and in view.
+- K on the first row of page 3: the ring stays on that row, the button reads "Move it", "1 kept back", Move 1,758 files. S: the swapped pair moved from the 1st to the 3rd row of the same page (the mock re-sorts it), the ring followed it and scrolled it into view, and its note reads "1 more in this group now moves". S, K again: back to the 1st row, 1,759 files, no kept-back count.
+- Next on the second-to-last page: Page 18 of 18 (All pairs, 100 per page), Next disabled, and keyboard focus moved to Previous instead of being lost. Previous back to page 1: Previous disabled, focus on Next.
+- Per page changed from 50 to 20 on a pair that was on page 10 of 12: Page 23 of 30, the same pair. Then to 100: Page 5 of 6, the same pair. Clicking All pairs: Page 1 of 18, ring on the first pair.
+- The rest line ("1,172 more pairs · matching pixels · moved with the rest") showed on Page 12 of 12 and not on Page 11.
+
+**WebView2** (the real app, release build, Fast scan of `D:\tampi-check\ds`, 9,769 images; trusted key and mouse events through the DevTools Protocol with focus emulation on, so every tip was measured with native focus: no "dispatched" note). Scan to Review: 886 s. Review opened on Look-alikes: Look-alikes 1,180 (24 pages of 50, 12 of 100), All pairs 1,759, Page 1 of 24 with 50 rows. The same counts as the CLI's first pass. The narrowest `.ph` is 256.6px (the rule is 200px). Every run `ok: true`; `controls` does not apply. 1024x700, so the Chromium table's other size is not repeated here.
+
+| Check | Page 1, 50 per page (50 rows), light and dark | Page 1, 100 per page (a full page), light and dark | Look-alikes last page, 100 per page (80 rows, rest line shown), light |
+|---|---|---|---|
+| segments | pass x2 [2] | pass x2 [2] | pass [2] |
+| nowrap | pass x2 [219] | pass x2 [419] | pass [340] |
+| sizes | pass x2 [123] | pass x2 [223] | pass [184] |
+| contrast-text | pass x2 [499] | pass x2 [949] | pass [772] |
+| contrast-edges | pass x2 [108] | pass x2 [208] | pass [170] |
+| tooltips | pass x2 [4 tips] | pass x2 [4 tips] | pass [4 tips] |
+| motion | pass x2 [1] | pass x2 [1] | pass [1] |
+| layout | pass x2 [101] | pass x2 [201] | pass [161] |
+
+The counts are one more than Chromium's in `sizes`, `contrast-text` and `contrast-edges`, and there are 4 tips instead of 3, because the real data has files that stay: the "stay" *i* and its count are on the top bar. Changing the page size from 50 to 100 took 41 ms to the second frame (a page of 100 rows). Opening All pairs, 1,759 rows, took 276 to 660 ms in Task 14, so a page bounds that.
+
+Real key presses in the window (1024x700): Down 49 times reached the 50th pair of page 1 (ring in view, list scrolled 13,883px); Down once more: Page 2 of 24, ring on its first pair, list at the top; Up once: Page 1 of 24, ring on the 50th pair, scrolled 13,883px again. PageDown: Page 2; PageDown twice: Page 4; PageUp: Page 3; each time the ring was on the page's first row, in view, with the list at the top. K on that row: Move 1,758 files and "1 kept back", the ring still on the same row of page 3. S, then S and K: 1,759 files and no kept-back count, the ring still on the same row. A mouse click on Next: Page 4, Previous: Page 3. The window was never closed with edits and nothing was moved: `ds` was identical afterwards (all 9,769 paths and sizes, the same listing hash as before the scan) and `ds_duplicates` still held only its 6 `.tampi` files.
+
+**No rule failed on the pages**, in Chromium or WebView2. The header and the pager passed where they were first placed, so nothing was added to "Changed by measurement" for them.
+
 ## Data
 
 The measurements the design rests on (design, "Evidence", 2026-12-01).
@@ -332,3 +390,4 @@ For the owner: each change below altered the approved mockup a little because a 
 9. **Review's rest line ("N more pairs · matching pixels · moved with the rest") has an `--edge` dashed border, not `--line`.** Its border marks the "Show them" box, so it is a component edge; `--line` measured about 1.4:1, `--edge` is 3.28:1 light and 4.38:1 dark. `.rest` is now in the `contrast-edges` check.
 10. **The rest line counts only pairs that will move.** A matching-pixel pair the user kept back is no longer in "N more pairs … moved with the rest", and its thumbnails come from the same list.
 11. **LargeView opens with focus on Close.** The dialog opened before its content rendered, so the browser focused the dialog box itself and drew its own ring around it; it now renders first, and Close gets the app's 3px ring.
+12. **Review rows no longer use `content-visibility: auto`** (Task 14, ruling R15). The design asked for it on rows; measurement removed it. In WebView2 on the 1,759-pair list it made scrolling slower: p95 35.4 ms with it, 19.6 ms without, at 1280x800. It changes no pixels. Without it, every row renders when a list opens: All pairs took 660 ms to the next frame instead of 276 ms. No thumbnail cache was added.

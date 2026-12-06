@@ -67,7 +67,7 @@ The milestone fails, even if the rest works, if:
 
 **Platform:** the frontend has to work in both WebView2 (Chromium) and WKWebView (Safari 15.4+ on macOS 12). Anything newer needs a fallback, and the macOS build is tested before the milestone closes.
 
-**Images:** Review shows the originals through Tauri's asset protocol, with `loading="lazy"`, `decoding="async"` and `content-visibility: auto` on rows. It writes no thumbnail files.
+**Images:** Review shows the originals through Tauri's asset protocol, with `loading="lazy"`, `decoding="async"`, and (as first designed) `content-visibility: auto` on rows, which measurement removed (Spec deviations). Review lists at most 100 rows at a time (§4, Pages). It writes no thumbnail files.
 - shortcut: on 12 MP phone photos this decodes full-size images. If scrolling stutters, add a thumbnail cache in the app's data folder in M4.
 
 ## Approaches
@@ -122,14 +122,15 @@ The left column lists the classes, one checkbox each, with an image count. Each 
 
 ```
  Original images  147 groups · 295 to move · 186 stay       (i) [Strict|Balanced|Loose]
- ┌ Look-alikes   204 ┐  Look-alikes (i)
+ ┌ Look-alikes   204 ┐  Look-alikes (i)                    Per page (i) [20|50|100]
  │ All pairs     295 │  ┌──────────────────────────────────────────────────────────┐
  │ CLASSES           │  │ [KEEP photo]   [MOVE photo]   97.1% similar · Brown spot  │
  │ Blast          57 │  │                               brown spot_986 / _984       │
  │ …                 │  │                               [Keep both  K] [Swap  S]    │
  └───────────────────┘  └──────────────────────────────────────────────────────────┘
-                        … 91 more pairs · matching pixels · moved with the rest [Show them]
- ↑↓ pair  K keep both  S swap  Space view large          1 kept back  [ Move 294 files ]
+                        … 91 more pairs · matching pixels · moved with the rest [Show them]   (last Look-alikes page only)
+                                    [Previous]   Page 3 of 5   [Next]                         (only when there is more than one page)
+ ↑↓ pair  PgUp PgDn page  K keep both  S swap  Space view large      1 kept back  [ Move 294 files ]
 ```
 
 **What a "pair" is:** each Move row of the plan, shown next to its group's keeper.
@@ -140,8 +141,15 @@ The left column lists the classes, one checkbox each, with an image count. Each 
 - **Look-alikes** lists the Move rows whose pixel fingerprints differ (Hamming to the keeper above the sensitivity's `T_hash`), so only the embedding rule linked them. They are ordered lowest cosine first. Its *i* says: these look alike but their pixels differ; every mistake in the owner's labelled pairs was here, so check from the top until mistakes stop showing up.
 - **All pairs** lists every Move row, lowest cosine first.
 - **Classes** filter All pairs.
-- Below the Look-alikes list, one line sums up the rest, the pairs whose fingerprints match: "N more pairs · matching pixels · moved with the rest", with "Show them".
+- Below the Look-alikes list, one line sums up the rest, the pairs whose fingerprints match: "N more pairs · matching pixels · moved with the rest", with "Show them". It shows on the last Look-alikes page only.
 - When there are no look-alikes, Review opens on All pairs.
+
+**Pages** (owner decision, 2026-12-01: pages instead of one endless list). Every list is paged: Look-alikes, All pairs and each class.
+- *Why:* a page is a clear stopping point, and in the owner's labels every mistake was in the first ~23% of the sorted look-alikes, about the first 5 or 6 pages of 50 on a 1,180-pair first pass. A page also bounds what is rendered: at most 100 rows at a time, not 1,759.
+- **Per page** is a radio group of 20 · 50 · 100 (default 50, equal-width segments) with an *i* in the queue's header. The *i* says it only sets the page length: Move still applies to every pair in the plan, not only the page.
+- **Pager** at the bottom of the list: Previous, "Page X of Y", Next. Previous is disabled on page 1 and Next on the last page; with one page there is no pager. **PageUp / PageDown** turn pages, with the same rules as the other keys (ignored with a modifier, in a field, or while a dialog is open).
+- **↑/↓** still step pair by pair and cross a page boundary by themselves: the ring, the page and the scroll follow. A page turn puts the ring on the page's first pair.
+- **The page is always the one holding the ring.** Keep both and Swap keep the pair on its page, and if a re-sort moves it to another page, that page opens. Changing the list, the class or the sensitivity, or a regroup, goes back to page 1 with the ring on its first pair. Changing the page size keeps the pair and shows its page.
 
 **Actions on the current pair:**
 - **Keep both (K)** turns the Move row into Stays, and pressing it again reverts it. On a Stays row the button reads "Move it".
@@ -153,7 +161,7 @@ The left column lists the classes, one checkbox each, with an image count. Each 
 - **↑/↓** move between pairs, and the current pair has a visible ring.
 
 **Moving:**
-- The footer's primary button reads "Move N files", where N is the current number of Move rows, plus "M kept back".
+- The footer's primary button reads "Move N files", where N is the current number of Move rows in the whole plan, not only the page, plus "M kept back".
 - Pressing it applies the plan as edited, and that is the "approve the rest at once" step.
 
 **Changing sensitivity:**
@@ -303,3 +311,4 @@ The webview never touches files directly. It does only two things on its own: re
 | §10 Done: Undo · Open folder · New scan | Scan again (primary) · Open folder · Undo | a second pass found 15% more |
 | §6.4, §10 Setup: opt-in cross-class toggle, cross-class groups marked in Review | no toggle; scans are within each class | cross-class groups never move, and Review lists only moves (owner chose count only) |
 | §7: pause/resume, resume after restart | pause/resume in-session only | restart-resume needs the M4 cache |
+| Images (this design's Constraints): rows use `content-visibility: auto` | removed | measured in WebView2: scroll p95 35.4 ms with it, 19.6 ms without (1,759 pairs) |
