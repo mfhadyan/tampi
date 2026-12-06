@@ -110,12 +110,22 @@ describe('review', () => {
       expect(step(big, key(119), 1)).toBe(key(119)) // the last pair of the last page stays put
     })
 
-    it('a pair that a re-sort moves is found on its new page, and a page-size change keeps it on screen', () => {
-      const moved = big.map((r) => (r.rel_path === 'p10' ? { ...r, cosine: 0.99 } : r)).sort((a, b) => a.cosine - b.cosine)
-      expect(pageOf(big, key(10), 50)).toBe(1)
-      expect(pageOf(moved, key(10), 50)).toBe(3)
-      expect(pageRows(big, pageOf(big, key(75), 20), 20).some((r) => pairKey(r) === key(75))).toBe(true)
-      expect(pageRows(big, pageOf(big, key(75), 100), 100).some((r) => pairKey(r) === key(75))).toBe(true)
+    it('every pair is on its own page at every page size', () => {
+      for (const size of PAGE_SIZES)
+        for (let i = 0; i < big.length; i++) expect(pageRows(big, pageOf(big, key(i), size), size).some((r) => pairKey(r) === key(i))).toBe(true)
+    })
+
+    it('a Swap that re-sorts the list moves the pair to its new page', () => {
+      const g = (i: number, o: Partial<Row> = {}) => row({ group_id: i, rel_path: `p${i}`, keeper: `k${i}`, cosine: 0.8 + i / 1000, ...o })
+      const before = [...Array.from({ length: 100 }, (_, i) => g(i)), row({ group_id: 49, rel_path: 'b49', keeper: 'k49', cosine: 0.95 })]
+      const mine = pairKey(g(49))
+      expect(pageOf(list(before, { kind: 'all' }, 4), mine, 50)).toBe(1) // the last row of page 1
+      // Swap in group 49: p49 becomes the keeper, k49 the moved photo, and the group's other photo now matches less than anything
+      const after = replaceGroup(before, 49, [g(49, { rel_path: 'k49', keeper: 'p49' }), row({ group_id: 49, rel_path: 'b49', keeper: 'p49', cosine: 0.5 })])
+      const sorted = list(after, { kind: 'all' }, 4)
+      expect(pairKey(g(49, { rel_path: 'k49', keeper: 'p49' }))).toBe(mine) // the pair keeps its key
+      expect(pageOf(sorted, mine, 50)).toBe(2) // b49 sorts first and pushes it over the boundary
+      expect(pageRows(sorted, 2, 50).some((r) => pairKey(r) === mine)).toBe(true)
     })
   })
 })

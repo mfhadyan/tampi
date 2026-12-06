@@ -5,6 +5,7 @@ export type Target = { tag: string; ring: boolean }
 
 const ACTS: Record<string, KeyAct> = { ArrowUp: 'prev', ArrowDown: 'next', PageUp: 'pageprev', PageDown: 'pagenext', k: 'keep', s: 'swap', ' ': 'large' }
 const FIELDS = ['INPUT', 'SELECT', 'TEXTAREA']
+const REPEATS: (KeyAct | null)[] = ['prev', 'next', 'pageprev', 'pagenext'] // a held ↑ ↓ PgUp PgDn keeps moving
 
 /** What a key does on Review, or null to leave it to the browser. */
 export function keyAct(e: Key, t: Target, dialogOpen: boolean): KeyAct | null {
@@ -12,7 +13,7 @@ export function keyAct(e: Key, t: Target, dialogOpen: boolean): KeyAct | null {
   const act = ACTS[e.key.length === 1 ? e.key.toLowerCase() : e.key] ?? null
   // Space presses a button only when its ring shows which one; a clicked button has none, so Space views the ringed pair.
   if (act === 'large' && t.tag === 'BUTTON' && t.ring) return null
-  if (e.repeat && (act === 'keep' || act === 'swap' || act === 'large')) return null // a held K or S would toggle back and forth
+  if (e.repeat && !REPEATS.includes(act)) return null // a held K or S would toggle back and forth
   return act
 }
 

@@ -435,6 +435,73 @@ export async function tampiScrollTest() {
   }
 }
 
+/**
+ * Walks Review's pages the way a user does (the pager, PageUp/PageDown, ↑/↓, the page-size radios, the sidebar) and reads where each
+ * step ends. Run on `?screen=review&state=large` (587 look-alikes, 1,759 pairs). Starts and ends on Look-alikes, page 1 of 50.
+ */
+export async function tampiPaging() {
+  const q = document.querySelector<HTMLElement>('.queue')
+  if (!q) throw new Error('no .queue on this screen')
+  const steps: { step: string; got: string; pass: boolean }[] = []
+  const settle = async () => { await frame(); await frame() }
+  const press = async (k: string, times = 1) => {
+    for (let i = 0; i < times; i++) document.body.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true }))
+    await settle()
+  }
+  const side = (i: number) => all<HTMLButtonElement>('.side button')[i].click()
+  const size = async (n: number) => { document.querySelector<HTMLInputElement>(`input[name=review-page-size][value="${n}"]`)!.click(); await settle() }
+  const pager = (t: string) => all<HTMLButtonElement>('.pager button').find((b) => b.textContent === t)
+  const page = () => document.querySelector('.pager .num')?.textContent ?? 'no pager'
+  const cur = () => document.querySelector<HTMLElement>('.row.cur')
+  const rowText = () => cur()?.textContent?.replace(/\s+/g, ' ').slice(0, 90) ?? 'no ring'
+  const index = () => all('.row').indexOf(cur()!)
+  const seen = () => {
+    const c = cur()?.getBoundingClientRect(), v = q.getBoundingClientRect()
+    return !!c && c.top >= v.top - 1 && c.bottom <= v.bottom + 1
+  }
+  const state = () => `${page()}, ${all('.row').length} rows, ring on row ${index() + 1}, ${seen() ? 'in view' : 'NOT IN VIEW'}, list at ${Math.round(q.scrollTop)}px, rest line ${document.querySelector('.rest') ? 'shown' : 'hidden'}`
+  const step = (what: string, pass: boolean) => steps.push({ step: what, got: state(), pass })
+
+  side(1); await settle(); side(0); await settle() // All pairs, then Look-alikes: page 1 whatever page it was on
+  await size(50)
+  step('Look-alikes opens on page 1: Previous disabled, 50 rows, ring on the first row', page().startsWith('Page 1 of') && pager('Previous')!.disabled && all('.row').length === 50 && index() === 0 && seen())
+  pager('Next')!.click(); await settle()
+  step('Next: page 2, ring on its first row, list at the top', page().startsWith('Page 2 of') && index() === 0 && q.scrollTop === 0 && seen())
+  await press('PageUp')
+  step('PageUp: back to page 1', page().startsWith('Page 1 of') && index() === 0 && seen())
+  await press('ArrowDown', 49)
+  step('Down 49 times: the 50th pair, still page 1, in view', page().startsWith('Page 1 of') && index() === 49 && seen())
+  await press('ArrowDown')
+  step('Down once more crosses to page 2: ring on its first row, list at the top', page().startsWith('Page 2 of') && index() === 0 && q.scrollTop === 0 && seen())
+  await press('ArrowUp')
+  step('Up crosses back: page 1, ring on the 50th row, in view', page().startsWith('Page 1 of') && index() === 49 && seen())
+  for (let i = 0; i < 200 && !pager('Next')!.disabled; i++) await press('PageDown')
+  const last = page()
+  step('PageDown to the end: last page, Next disabled, the rest line shown', pager('Next')!.disabled && !pager('Previous')!.disabled && !!document.querySelector('.rest') && index() === 0 && seen())
+  await press('PageDown')
+  step('PageDown on the last page does nothing', page() === last && index() === 0)
+  await press('PageUp')
+  pager('Next')!.focus(); pager('Next')!.click(); await settle()
+  step('Next into the last page: Next disabled, focus handed to Previous, list at the top, ring in view', pager('Next')!.disabled && document.activeElement === pager('Previous') && q.scrollTop === 0 && seen())
+  await press('ArrowUp'); await press('ArrowUp')
+  const pair = rowText()
+  const was = page()
+  await size(20)
+  const at20 = page()
+  step('Per page 20 keeps the same pair on screen, on its own page', rowText() === pair && seen() && at20 !== was)
+  await size(100)
+  step('Per page 100 keeps the same pair on screen', rowText() === pair && seen() && all('.row').length <= 100)
+  await size(50)
+  side(1); await settle()
+  step('All pairs opens on page 1 with the ring on the first row and no rest line', page().startsWith('Page 1 of') && index() === 0 && !document.querySelector('.rest'))
+  await press('PageDown'); await press('PageDown')
+  side(1); await settle()
+  step('Clicking the list you are on keeps its page', page().startsWith('Page 3 of'))
+  side(0); await settle()
+  step('Another list starts on page 1', page().startsWith('Page 1 of') && index() === 0)
+  return { ok: steps.every((x) => x.pass), steps }
+}
+
 export function install() {
-  Object.assign(window, { tampiEvidence, tampiScrollTest })
+  Object.assign(window, { tampiEvidence, tampiScrollTest, tampiPaging })
 }

@@ -62,6 +62,9 @@
     queue.querySelector('.row.cur')?.scrollIntoView({ block: 'nearest' })
   }
 
+  // Clicking the list you are on is not a change: it keeps your page.
+  const go = (v: View) => same(v, view) || show(v)
+
   function show(v: View) {
     view = v
     cursor = step(list(rows, v, tHash), null, 1)
@@ -69,17 +72,18 @@
   }
 
   // Page turns put the ring on the page's first pair and the list back at its top.
-  function goPage(p: number) {
-    if (p < 1 || p > pages) return
+  function goPage(p: number): boolean {
+    if (p < 1 || p > pages) return false
     cursor = pageFirst(shown, p, size)
     if (queue) queue.scrollTop = 0
+    return true
   }
 
   // A turned button may now be disabled, and a disabled button drops keyboard focus: hand it to the other one.
   async function turn(d: 1 | -1, btn: HTMLButtonElement) {
     goPage(page + d)
     await tick()
-    if (btn.disabled) btn.parentElement?.querySelector<HTMLButtonElement>('button:not(:disabled)')?.focus()
+    if (btn.disabled) btn.parentElement?.querySelector<HTMLButtonElement>('button:not(:disabled)')?.focus({ preventScroll: true }) // the list stays at its top, with the ring in view
   }
 
   // One Keep both or Swap at a time. Not shown: it takes a few ms.
@@ -160,6 +164,8 @@
     pointer = false
     const act = keyAct(e, t, document.querySelector('dialog[open]') !== null)
     if (!act || busy) return
+    const turns = act === 'pagenext' ? page < pages : act === 'pageprev' ? page > 1 : true
+    if (!turns) return // nothing to turn to: the browser keeps its own PageUp / PageDown
     e.preventDefault()
     if (dropFocus(act, t)) el.blur()
     if (act === 'prev' || act === 'next') {
@@ -188,12 +194,12 @@
 </div>
 <div class="qa">
   <nav class="side" aria-label="Pairs">
-    <button type="button" disabled={busy !== ''} aria-current={view.kind === 'lookalikes' ? 'page' : undefined} onclick={() => show({ kind: 'lookalikes' })}><span class="nm">Look-alikes</span><span class="n">{count(c.lookalikes)}</span></button>
-    <button type="button" disabled={busy !== ''} aria-current={view.kind === 'all' ? 'page' : undefined} onclick={() => show({ kind: 'all' })}><span class="nm">All pairs</span><span class="n">{count(c.all)}</span></button>
+    <button type="button" disabled={busy !== ''} aria-current={view.kind === 'lookalikes' ? 'page' : undefined} onclick={() => go({ kind: 'lookalikes' })}><span class="nm">Look-alikes</span><span class="n">{count(c.lookalikes)}</span></button>
+    <button type="button" disabled={busy !== ''} aria-current={view.kind === 'all' ? 'page' : undefined} onclick={() => go({ kind: 'all' })}><span class="nm">All pairs</span><span class="n">{count(c.all)}</span></button>
     {#if c.classes.length}<p class="h3">Classes</p>{/if}
     {#each c.classes as [name, k] (name)}
       {@const v = { kind: 'class' as const, name }}
-      <button type="button" disabled={busy !== ''} aria-current={same(view, v) ? 'page' : undefined} onclick={() => show(v)}><span class="nm">{name}</span><span class="n">{count(k)}</span></button>
+      <button type="button" disabled={busy !== ''} aria-current={same(view, v) ? 'page' : undefined} onclick={() => go(v)}><span class="nm">{name}</span><span class="n">{count(k)}</span></button>
     {/each}
   </nav>
   <div class="queue" bind:this={queue}>
@@ -207,7 +213,7 @@
         <span class="grow"></span>
         <span class="lbl" aria-hidden="true">Per page</span>
         <Info label="About pairs per page" text="How many pairs one page lists. Move still applies to every pair in the plan, not only this page." />
-        <Segmented legend="Per page" name="review-page-size" bind:value={() => String(size), (v) => { size = Number(v); reveal() }} width="156px" disabled={busy !== ''} options={PAGE_SIZES.map((n) => ({ value: String(n), label: String(n) }))} />
+        <Segmented legend="Per page" name="review-page-size" bind:value={() => String(size), (v) => { size = Number(v); if (pointer) (document.activeElement as HTMLElement | null)?.blur(); reveal() }} width="156px" disabled={busy !== ''} options={PAGE_SIZES.map((k) => ({ value: String(k), label: String(k) }))} />
       </div>
       {#each visible as r (pairKey(r))}
         {@const key = pairKey(r)}
@@ -222,11 +228,11 @@
         </div>
       {/if}
       {#if pages > 1}
-        <div class="pager">
+        <nav class="pager" aria-label="Pages">
           <button type="button" class="btn secondary sm" disabled={busy !== '' || page === 1} onclick={(e) => turn(-1, e.currentTarget)}>Previous</button>
-          <span class="num">Page {page} of {pages}</span>
+          <span class="num" aria-live="polite">Page {page} of {pages}</span>
           <button type="button" class="btn secondary sm" disabled={busy !== '' || page === pages} onclick={(e) => turn(1, e.currentTarget)}>Next</button>
-        </div>
+        </nav>
       {/if}
     {/if}
   </div>

@@ -91,5 +91,5 @@ export const pageFirst = (rows: Row[], page: number, size: number): string | nul
   return r ? pairKey(r) : null
 }
 
-export const defaultView =(rows: Row[], tHash: number): View =>
+export const defaultView = (rows: Row[], tHash: number): View =>
   counts(rows, tHash).lookalikes > 0 ? { kind: 'lookalikes' } : { kind: 'all' }
