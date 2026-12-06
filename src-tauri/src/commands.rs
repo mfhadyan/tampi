@@ -228,12 +228,21 @@ pub async fn open_path(app: AppHandle, path: String) -> CmdResult<()> {
     .await
 }
 
+/// A plain file name: no separators, no drive prefix (`C:x`), no stream (`a:b`), not `..`.
+#[cfg(debug_assertions)]
+fn plain_name(name: &str) -> bool {
+    !name.is_empty()
+        && name != ".."
+        && std::path::Path::new(name).file_name() == Some(std::ffi::OsStr::new(name))
+        && name.chars().all(|c| c.is_ascii_alphanumeric() || "-_.".contains(c))
+}
+
 /// Debug builds only: the UI's evidence checks write their JSON to `<workspace>/target/ui-evidence/`.
 /// The name must be a plain file name; nothing is ever deleted.
 #[cfg(debug_assertions)]
 #[tauri::command(rename_all = "snake_case")]
 pub fn save_evidence(name: String, json: String) -> CmdResult<String> {
-    if name.is_empty() || name.contains(['/', '\\']) || name.contains("..") {
+    if !plain_name(&name) {
         return Err(format!("{name:?} is not a plain file name"));
     }
     let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -249,12 +258,17 @@ pub fn save_evidence(name: String, json: String) -> CmdResult<String> {
 
 #[cfg(all(test, debug_assertions))]
 mod evidence_tests {
-    use super::save_evidence;
+    use super::plain_name;
 
     #[test]
-    fn refuses_names_with_path_separators() {
-        for bad in ["", "a/b.json", "a\\b.json", "../x.json", ".."] {
-            assert!(save_evidence(bad.into(), "{}".into()).is_err(), "{bad:?}");
+    fn refuses_names_that_are_paths() {
+        for bad in ["", "..", "../x.json", "a/b.json", r"a\b.json", "C:x.json", "a.json:stream"] {
+            assert!(!plain_name(bad), "{bad:?}");
         }
+    }
+
+    #[test]
+    fn accepts_a_plain_name() {
+        assert!(plain_name("home-dark-1024x700-webview2.json"));
     }
 }

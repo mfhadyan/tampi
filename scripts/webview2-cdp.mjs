@@ -16,8 +16,7 @@ import { readFile } from 'node:fs/promises'
 const args = process.argv.slice(2)
 const port = args[0] === '--port' ? args.splice(0, 2)[1] : '9223'
 if (!args.length || args[0] === '-h' || args[0] === '--help') {
-  console.error('usage: node scripts/webview2-cdp.mjs [--port 9223] (-e "<script body>" | <file>)
-The app must be running with WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port=<port>.')
+  console.error('usage: node scripts/webview2-cdp.mjs [--port 9223] (-e "<script body>" | <file>)\nThe app must be running with WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port=<port>.')
   process.exit(2)
 }
 const body = args[0] === '-e' ? args[1] : await readFile(args[0], 'utf8')
