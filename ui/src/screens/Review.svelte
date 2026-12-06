@@ -3,7 +3,7 @@
   import { apply, imageUrl, review, setStays, swap, type ApplyResult, type Dataset, type ReviewData, type Row, type Sensitivity, type Settings } from '../lib/api'
   import { count, files } from '../lib/format'
   import { dropFocus, keyAct } from '../lib/keys'
-  import { changeCount, counts, defaultView, list, pairKey, replaceGroup, replaceRow, restRows, step, swapNote, type View } from '../lib/review'
+  import { changeCount, counts, defaultView, list, PAGE_SIZE, PAGE_SIZES, pageCount, pageFirst, pageOf, pageRows, pairKey, replaceGroup, replaceRow, restRows, step, swapNote, type View } from '../lib/review'
   import Confirm from '../components/Confirm.svelte'
   import Info from '../components/Info.svelte'
   import LargeView from '../components/LargeView.svelte'
@@ -24,6 +24,7 @@
   let cursor = $state<string | null>(null)
   let notes = $state<Record<string, string>>({})
   let sens = $state(settings.sensitivity)
+  let size = $state<number>(PAGE_SIZE)
   let busy = $state<'' | 'regroup' | 'move'>('')
   let error = $state('')
   let editing: Promise<unknown> | null = null // the Keep both or Swap in flight
@@ -35,6 +36,10 @@
   const shown = $derived(list(rows, view, tHash))
   const rest = $derived(view.kind === 'lookalikes' ? restRows(rows, tHash) : [])
   const current = $derived(shown.find((r) => pairKey(r) === cursor) ?? null)
+  // The page is the one holding the ring, so the ring is never off screen, a re-sort or a page-size change follows the pair, and a new list starts on page 1.
+  const pages = $derived(pageCount(shown.length, size))
+  const page = $derived(pageOf(shown, cursor, size))
+  const visible = $derived(pageRows(shown, page, size))
   const n = $derived(changeCount(original, rows))
   $effect(() => {
     changes = n
@@ -61,6 +66,20 @@
     view = v
     cursor = step(list(rows, v, tHash), null, 1)
     if (queue) queue.scrollTop = 0
+  }
+
+  // Page turns put the ring on the page's first pair and the list back at its top.
+  function goPage(p: number) {
+    if (p < 1 || p > pages) return
+    cursor = pageFirst(shown, p, size)
+    if (queue) queue.scrollTop = 0
+  }
+
+  // A turned button may now be disabled, and a disabled button drops keyboard focus: hand it to the other one.
+  async function turn(d: 1 | -1, btn: HTMLButtonElement) {
+    goPage(page + d)
+    await tick()
+    if (btn.disabled) btn.parentElement?.querySelector<HTMLButtonElement>('button:not(:disabled)')?.focus()
   }
 
   // One Keep both or Swap at a time. Not shown: it takes a few ms.
@@ -144,9 +163,12 @@
     e.preventDefault()
     if (dropFocus(act, t)) el.blur()
     if (act === 'prev' || act === 'next') {
+      const was = page
       cursor = step(shown, cursor, act === 'next' ? 1 : -1)
+      if (page > was && queue) queue.scrollTop = 0 // a new page opens at its top, above its first row
       reveal()
-    } else if (!current) return
+    } else if (act === 'pageprev' || act === 'pagenext') goPage(page + (act === 'pagenext' ? 1 : -1))
+    else if (!current) return
     else if (act === 'keep') keep(current)
     else if (act === 'swap') swapPair(current)
     else large.show(current)
@@ -182,12 +204,16 @@
       <div class="qhead">
         <h3>{title(view)}</h3>
         {#if view.kind === 'lookalikes'}<Info label="About look-alikes" text="These look alike, but their pixels differ. Every mistake in your labelled pairs was in this list, so check from the top until mistakes stop showing up." />{/if}
+        <span class="grow"></span>
+        <span class="lbl" aria-hidden="true">Per page</span>
+        <Info label="About pairs per page" text="How many pairs one page lists. Move still applies to every pair in the plan, not only this page." />
+        <Segmented legend="Per page" name="review-page-size" bind:value={() => String(size), (v) => { size = Number(v); reveal() }} width="156px" disabled={busy !== ''} options={PAGE_SIZES.map((n) => ({ value: String(n), label: String(n) }))} />
       </div>
-      {#each shown as r (pairKey(r))}
+      {#each visible as r (pairKey(r))}
         {@const key = pairKey(r)}
         <PairRow row={r} cur={key === cursor} low={r.hamming > tHash} note={notes[key] ?? null} disabled={busy !== ''} onselect={() => (cursor = key)} onkeep={() => keep(r)} onswap={() => swapPair(r)} />
       {/each}
-      {#if rest.length > 0}
+      {#if rest.length > 0 && page === pages}
         <div class="rest">
           <span class="thumbs">{#each rest.slice(0, 5) as r (pairKey(r))}<img src={imageUrl(r.src)} alt="" loading="lazy" decoding="async" />{/each}</span>
           <span><b>{count(rest.length)} more {rest.length === 1 ? 'pair' : 'pairs'}</b> · matching pixels · moved with the rest</span>
@@ -195,11 +221,18 @@
           <button type="button" class="btn secondary sm" disabled={busy !== ''} onclick={() => show({ kind: 'all' })}>Show them</button>
         </div>
       {/if}
+      {#if pages > 1}
+        <div class="pager">
+          <button type="button" class="btn secondary sm" disabled={busy !== '' || page === 1} onclick={(e) => turn(-1, e.currentTarget)}>Previous</button>
+          <span class="num">Page {page} of {pages}</span>
+          <button type="button" class="btn secondary sm" disabled={busy !== '' || page === pages} onclick={(e) => turn(1, e.currentTarget)}>Next</button>
+        </div>
+      {/if}
     {/if}
   </div>
 </div>
 <div class="foot">
-  <span class="hint"><span><span class="kbd">↑</span> <span class="kbd">↓</span> pair</span><span><span class="kbd">K</span> keep both</span><span><span class="kbd">S</span> swap</span><span><span class="kbd">Space</span> view large</span></span>
+  <span class="hint"><span><span class="kbd">↑</span> <span class="kbd">↓</span> pair</span>{#if pages > 1}<span><span class="kbd">PgUp</span> <span class="kbd">PgDn</span> page</span>{/if}<span><span class="kbd">K</span> keep both</span><span><span class="kbd">S</span> swap</span><span><span class="kbd">Space</span> view large</span></span>
   <span class="grow err" role="alert">{error}</span>
   {#if c.keptBack > 0}<span class="hint num">{count(c.keptBack)} kept back</span>{/if}
   <button type="button" class="btn primary" disabled={c.moves === 0 || busy !== ''} onclick={move}>{busy === 'move' ? 'Moving…' : `Move ${files(c.moves)}`}</button>

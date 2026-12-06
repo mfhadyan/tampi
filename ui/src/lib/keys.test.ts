@@ -13,16 +13,19 @@ test('Review keys map to actions', () => {
   expect(keyAct(k('K'), at('BODY'), false)).toBe('keep') // caps lock
   expect(keyAct(k('s'), at('BUTTON', true), false)).toBe('swap')
   expect(keyAct(k(' '), at('BODY'), false)).toBe('large')
+  expect(keyAct(k('PageUp'), at('BODY'), false)).toBe('pageprev')
+  expect(keyAct(k('PageDown'), at('BUTTON', true), false)).toBe('pagenext')
   expect(keyAct(k('x'), at('BODY'), false)).toBeNull()
   expect(keyAct(k('Enter'), at('BODY'), false)).toBeNull()
 })
 
 test('Review keys are left alone in fields, dialogs and with modifiers', () => {
-  for (const tag of ['INPUT', 'SELECT', 'TEXTAREA']) expect(keyAct(k('ArrowDown'), at(tag, true), false)).toBeNull()
-  expect(keyAct(k('k'), at('BODY'), true)).toBeNull()
-  for (const m of ['ctrlKey', 'metaKey', 'altKey', 'shiftKey'] as const) expect(keyAct(k('s', { [m]: true }), at('BODY'), false)).toBeNull()
+  for (const tag of ['INPUT', 'SELECT', 'TEXTAREA']) for (const key of ['ArrowDown', 'PageUp', 'PageDown']) expect(keyAct(k(key), at(tag, true), false)).toBeNull()
+  for (const key of ['k', 'PageUp', 'PageDown']) expect(keyAct(k(key), at('BODY'), true)).toBeNull()
+  for (const m of ['ctrlKey', 'metaKey', 'altKey', 'shiftKey'] as const) for (const key of ['s', 'PageUp', 'PageDown']) expect(keyAct(k(key, { [m]: true }), at('BODY'), false)).toBeNull()
   expect(keyAct(k('k', { repeat: true }), at('BODY'), false)).toBeNull() // a held K does not toggle back and forth
   expect(keyAct(k('ArrowDown', { repeat: true }), at('BODY'), false)).toBe('next')
+  expect(keyAct(k('PageDown', { repeat: true }), at('BODY'), false)).toBe('pagenext') // a held PageDown keeps turning pages
 })
 
 test('Space presses a button only when its focus ring shows', () => {

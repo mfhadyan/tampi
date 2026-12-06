@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Row } from './api'
-import { changeCount, counts, defaultView, list, pairKey, replaceGroup, replaceRow, rest, restRows, step, swapNote } from './review'
+import { changeCount, counts, defaultView, list, PAGE_SIZE, PAGE_SIZES, pageCount, pageFirst, pageOf, pageRows, pairKey, replaceGroup, replaceRow, rest, restRows, step, swapNote } from './review'
 
 const row = (o: Partial<Row>): Row => ({
   group_id: 0, class: 'a', action: 'move', rel_path: 'x.jpg', keeper: 'k.jpg', cosine: 0.99, hamming: 0,
@@ -71,5 +71,51 @@ describe('review', () => {
     const onlyFingerprintMatchRows = rows.filter((r) => r.hamming <= 4)
     expect(defaultView(onlyFingerprintMatchRows, 4)).toEqual({ kind: 'all' })
     expect(defaultView(rows, 4)).toEqual({ kind: 'lookalikes' })
+  })
+
+  describe('pages', () => {
+    const big = Array.from({ length: 120 }, (_, i) => row({ group_id: i, rel_path: `p${i}`, cosine: 0.8 + i / 1000 }))
+    const key = (i: number) => pairKey(big[i])
+
+    it('counts pages, and an empty list has one', () => {
+      expect([0, 1, 50, 51, 100, 101, 120].map((n) => pageCount(n, 50))).toEqual([1, 1, 1, 2, 2, 3, 3])
+      expect(pageCount(120, 20)).toBe(6)
+      expect(pageCount(120, 100)).toBe(2)
+      expect(PAGE_SIZES).toContain(PAGE_SIZE)
+    })
+
+    it('slices a page, clamped to the existing ones', () => {
+      expect(pageRows(big, 1, 50).map((r) => r.rel_path)).toEqual(big.slice(0, 50).map((r) => r.rel_path))
+      expect(pageRows(big, 3, 50).length).toBe(20) // the last page holds the rest
+      expect(pageRows(big, 9, 50)).toEqual(pageRows(big, 3, 50))
+      expect(pageRows(big, 0, 50)).toEqual(pageRows(big, 1, 50))
+      expect(pageRows([], 1, 50)).toEqual([])
+    })
+
+    it('finds the page holding a pair, and the first pair of a page', () => {
+      expect([0, 49, 50, 99, 100, 119].map((i) => pageOf(big, key(i), 50))).toEqual([1, 1, 2, 2, 3, 3])
+      expect(pageOf(big, key(60), 20)).toBe(4)
+      expect(pageOf(big, 'gone', 50)).toBe(1)
+      expect(pageOf(big, null, 50)).toBe(1)
+      expect(pageFirst(big, 2, 50)).toBe(key(50))
+      expect(pageFirst(big, 9, 50)).toBe(key(100)) // clamped to the last page
+      expect(pageFirst([], 1, 50)).toBeNull()
+    })
+
+    it('stepping across a boundary lands on the next page, and back', () => {
+      const down = step(big, key(49), 1)
+      expect(down).toBe(key(50))
+      expect(pageOf(big, down, 50)).toBe(2)
+      expect(pageOf(big, step(big, down, -1), 50)).toBe(1)
+      expect(step(big, key(119), 1)).toBe(key(119)) // the last pair of the last page stays put
+    })
+
+    it('a pair that a re-sort moves is found on its new page, and a page-size change keeps it on screen', () => {
+      const moved = big.map((r) => (r.rel_path === 'p10' ? { ...r, cosine: 0.99 } : r)).sort((a, b) => a.cosine - b.cosine)
+      expect(pageOf(big, key(10), 50)).toBe(1)
+      expect(pageOf(moved, key(10), 50)).toBe(3)
+      expect(pageRows(big, pageOf(big, key(75), 20), 20).some((r) => pairKey(r) === key(75))).toBe(true)
+      expect(pageRows(big, pageOf(big, key(75), 100), 100).some((r) => pairKey(r) === key(75))).toBe(true)
+    })
   })
 })

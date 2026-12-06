@@ -8,6 +8,7 @@
 // evidence() (tampiEvidence in light and dark at 1440x900 and 1024x700), send(method, params), wait(ms).
 // Overrides set by view() end when the script disconnects. If the window lacks the system focus, a body can call
 // send('Emulation.setFocusEmulationEnabled', { enabled: true }) so focus events stay native.
+// Run one client at a time: two clients running tampiEvidence() together interleave their checks and fail them.
 import { readFile } from 'node:fs/promises'
 
 const args = process.argv.slice(2)
@@ -29,7 +30,7 @@ ws.onmessage = (m) => {
 }
 
 // key name -> [code, Windows virtual key, text]; a letter key is its lower-case letter
-const KEYS = { Tab: ['Tab', 9], Enter: ['Enter', 13, '\r'], Escape: ['Escape', 27], ' ': ['Space', 32, ' '], ArrowUp: ['ArrowUp', 38], ArrowDown: ['ArrowDown', 40], ArrowLeft: ['ArrowLeft', 37], ArrowRight: ['ArrowRight', 39] }
+const KEYS = { Tab: ['Tab', 9], Enter: ['Enter', 13, '\r'], Escape: ['Escape', 27], ' ': ['Space', 32, ' '], ArrowUp: ['ArrowUp', 38], ArrowDown: ['ArrowDown', 40], PageUp: ['PageUp', 33], PageDown: ['PageDown', 34], ArrowLeft: ['ArrowLeft', 37], ArrowRight: ['ArrowRight', 39] }
 const MODS = { alt: 1, ctrl: 2, meta: 4, shift: 8 }
 
 const cdp = {

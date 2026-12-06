@@ -273,7 +273,7 @@ async function tooltips() {
   for (const wrap of wraps) {
     const btn = wrap.querySelector<HTMLElement>('.info')!
     const tip = wrap.querySelector<HTMLElement>('.tip')
-    const id = name(btn)
+    const id = `${name(btn)} [${btn.getAttribute('aria-label')}]` // every i reads "i": the label says which one
     if (!tip) { f.push({ target: id, value: 'no .tip inside .tipw' }); continue }
     if (tip.getAttribute('role') !== 'tooltip' || tip.getAttribute('popover') !== 'manual' || !tip.id || btn.getAttribute('aria-describedby') !== tip.id)
       f.push({ target: id, value: 'role / popover / aria-describedby wiring' })
@@ -304,9 +304,12 @@ async function tooltips() {
     ;(document.activeElement as HTMLElement | null)?.blur() // focusing the focused element fires nothing
     btn.focus()
     // A document without focus (a background pane) fires no focus events; the Tab walk covers real focus.
-    if (!document.hasFocus()) { btn.dispatchEvent(new FocusEvent('focus')); unfocused = true }
+    const focused = document.hasFocus()
+    if (!focused) { btn.dispatchEvent(new FocusEvent('focus')); unfocused = true }
     await frame(); await frame() // focus may scroll the button into view; the tip must survive that
-    if (!isOpen(tip)) f.push({ target: id, value: 'focus did not open' })
+    // The window losing focus blurs the button, and the tip rightly closes: nothing was measured, so say that.
+    if (focused && !document.hasFocus()) f.push({ target: id, value: 'the window lost focus during the check; run it again' })
+    else if (!isOpen(tip)) f.push({ target: id, value: 'focus did not open' })
     btn.blur()
     if (!document.hasFocus()) btn.dispatchEvent(new FocusEvent('blur'))
     if (isOpen(tip)) f.push({ target: id, value: 'blur did not close' })
@@ -404,7 +407,7 @@ export async function tampiScrollTest() {
   watch()
   q.scrollTop = 0
   await frame()
-  // rows grow from their placeholder height as they render, so the bottom moves: read it every frame
+  // the list's bottom can move while it scrolls (rows and images settling): read it every frame
   let max = q.scrollHeight - q.clientHeight
   const times: number[] = []
   const start = performance.now()

@@ -67,5 +67,29 @@ export function step(rows: Row[], key: string | null, delta: 1 | -1): string | n
   return pairKey(rows[Math.min(rows.length - 1, Math.max(0, i + delta))])
 }
 
-export const defaultView = (rows: Row[], tHash: number): View =>
+export const PAGE_SIZES = [20, 50, 100] as const
+export const PAGE_SIZE = 50
+
+/** Pages are numbered from 1; an empty list still has one page. */
+export const pageCount = (total: number, size: number): number => Math.max(1, Math.ceil(total / size))
+
+/** The rows of a page; a page past the end shows the last one. */
+export function pageRows(rows: Row[], page: number, size: number): Row[] {
+  const p = Math.min(Math.max(1, page), pageCount(rows.length, size))
+  return rows.slice((p - 1) * size, p * size)
+}
+
+/** The page holding `key`, or the first page when it is not in the list. */
+export function pageOf(rows: Row[], key: string | null, size: number): number {
+  const i = key === null ? -1 : rows.findIndex((r) => pairKey(r) === key)
+  return i < 0 ? 1 : Math.floor(i / size) + 1
+}
+
+/** The first pair of a page, where the ring goes when the page changes. */
+export const pageFirst = (rows: Row[], page: number, size: number): string | null => {
+  const r = pageRows(rows, page, size)[0]
+  return r ? pairKey(r) : null
+}
+
+export const defaultView =(rows: Row[], tHash: number): View =>
   counts(rows, tHash).lookalikes > 0 ? { kind: 'lookalikes' } : { kind: 'all' }
