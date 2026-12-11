@@ -28,6 +28,7 @@ The owner checks the riskiest pairs first, then approves everything else at once
 ## Non-goals (this milestone)
 
 - **Move to Trash.** Undo can't reverse it.
+- **Clean without review.** Dropped by the owner on 2026-12-06; see Spec deviations.
 - **A disk cache of features, and resuming a scan after the app restarts.** These are SPEC M4. Closing the app mid-scan loses the scan.
 - **Thumbnail files.** Review shows the original images at reduced size; see Constraints.
 - **Process priority for Background mode.** That's M4. Background mode only uses one worker thread and one ONNX thread, as `run --mode background` does today.
@@ -307,6 +308,7 @@ The webview never touches files directly. It does only two things on its own: re
 | §6.2: cache and thumbnails in `<root>/.tampi/` | nothing written in the root; no cache yet (M4); later caches go in the app's data folder | training loaders read every subfolder as a class |
 | §6.7: `_duplicates/` inside the root | sibling `<root>_duplicates` by default | the same reason; the owner decided this in the CLI work |
 | §10 Setup: "Move to: … or Trash" | no Trash | Undo can't reverse it |
+| §6.7, §10: "Clean without review" / `Clean all` | dropped (owner, 2026-12-06) | Review's Move approves every pair in one click; 3 of 100 random look-alikes were not duplicates, so a look before moving catches real mistakes |
 | §10 Review: group list on the left, a grid of the group | a pair queue, look-alikes first (lowest cosine first), with class filters on the left | how the owner actually reviews; where the mistakes were measured to be |
 | §10 Done: Undo · Open folder · New scan | Scan again (primary) · Open folder · Undo | a second pass found 15% more |
 | §6.4, §10 Setup: opt-in cross-class toggle, cross-class groups marked in Review | no toggle; scans are within each class | cross-class groups never move, and Review lists only moves (owner chose count only) |
