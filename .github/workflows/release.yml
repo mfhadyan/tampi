@@ -1,0 +1,121 @@
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  draft:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Create draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # Safe to re-run: keep the release if an earlier run already made it.
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            echo "Release $GITHUB_REF_NAME already exists; skipping create."
+            exit 0
+          fi
+          VERSION="${GITHUB_REF_NAME#v}"
+          flags=()
+          case "$GITHUB_REF_NAME" in *-rc*) flags+=(--prerelease) ;; esac
+          gh release create "$GITHUB_REF_NAME" --draft --title "Tampi $VERSION" \
+            --notes-file .github/release-notes.md "${flags[@]}"
+
+  build:
+    name: build (${{ matrix.os }})
+    needs: draft
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            conf: src-tauri/release/windows.conf.json
+          - os: macos-latest
+            conf: src-tauri/release/macos.conf.json
+    env:
+      CARGO_TERM_COLOR: always
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install npm packages
+        run: npm ci
+
+      - name: Download model
+        run: gh release download model-dinov3-vits16-cls-160-v1 -p dinov3-vits16.onnx -D models
+
+      - name: Check model hash
+        run: |
+          # The hash file names the model relative to models/, so run from there.
+          if [ "$RUNNER_OS" = "macOS" ]; then
+            (cd models && shasum -a 256 -c ../.github/model.sha256)
+          else
+            (cd models && sha256sum -c ../.github/model.sha256)
+          fi
+
+      - name: Build UI
+        run: npm run build -w ui
+
+      - name: Build app (puts DirectML.dll next to the binary)
+        run: cargo build --release -p tampi-app
+
+      - name: Stage DirectML.dll
+        if: runner.os == 'Windows'
+        run: |
+          mkdir -p target/bundle-extra
+          cp -L target/release/DirectML.dll target/bundle-extra/DirectML.dll
+
+      - name: Build installer
+        run: npm run tauri build -- --config ${{ matrix.conf }}
+
+      - name: Find installer and check size
+        id: installer
+        run: |
+          if [ "$RUNNER_OS" = "macOS" ]; then
+            pattern='target/release/bundle/dmg/*.dmg'
+          else
+            pattern='target/release/bundle/nsis/*-setup.exe'
+          fi
+          shopt -s nullglob
+          files=($pattern)
+          if [ "${#files[@]}" -ne 1 ]; then
+            echo "Expected one file matching $pattern, found ${#files[@]}"
+            exit 1
+          fi
+          f="${files[0]}"
+          size=$(wc -c < "$f")
+          echo "$f is $size bytes"
+          # The model alone is 86 MB, so a smaller installer has no model in it.
+          if [ "$size" -lt 80000000 ]; then
+            echo "Installer is under 80,000,000 bytes; the model is missing."
+            exit 1
+          fi
+          echo "path=$f" >> "$GITHUB_OUTPUT"
+
+      - name: Verify macOS app bundle
+        if: runner.os == 'macOS'
+        run: codesign --verify --deep --strict target/release/bundle/macos/Tampi.app
+
+      - name: Upload installer
+        run: gh release upload "$GITHUB_REF_NAME" "${{ steps.installer.outputs.path }}" --clobber
