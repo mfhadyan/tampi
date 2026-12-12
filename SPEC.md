@@ -90,7 +90,7 @@ tampi/
 - Location: never inside a dataset. The app uses `cache.db` in its local app data folder; `tampi-bench run --cache <FILE>` takes any path outside the dataset root. See docs/superpowers/specs/2026-12-11-scan-speed-design.md.
 - Key: absolute path. A row is a hit only if file size, mtime (ns) and the features ID (`<model ID>+features-v<N>`) also match; otherwise that file alone is re-read and the row replaced.
 - Stored per image: width, height, sharpness, dHash (u64), timestamp and its source, embedding (384 × f32, L2-normalized). Skipped files are not stored.
-- A damaged or older-schema file is replaced; a cache that cannot be opened or written never stops a scan. Rows for files gone from the scanned root are pruned after each scan.
+- A damaged or older-schema file is replaced; a cache that cannot be opened or written never stops a scan. Rows for files gone from the scanned root are pruned after each completed scan.
 - Thumbnails (256 px longest side, JPEG) in `<root>/.tampi/thumbs/`, generated lazily for review.
 
 ### 6.3 Encode (one decode per image)

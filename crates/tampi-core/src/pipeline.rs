@@ -260,15 +260,14 @@ fn extract_features_cached(
                 embeddings[i] = Some(e);
             }
             if let Some(c) = cache.as_deref_mut() {
-                let feats: Vec<ImageFeatures> = batch_ids
+                let feats: Vec<(&ImageEntry, ImageFeatures)> = batch_ids
                     .iter()
                     .filter_map(|&i| match (&analyzed[i], embeddings[i]) {
-                        (Some(Ok(a)), Some(e)) => Some(features_of(a, e)),
+                        (Some(Ok(a)), Some(e)) => Some((&entries[i], features_of(a, e))),
                         _ => None,
                     })
                     .collect();
-                let rows: Vec<(&ImageEntry, &ImageFeatures)> =
-                    batch_ids.iter().map(|&i| &entries[i]).zip(&feats).collect();
+                let rows: Vec<(&ImageEntry, &ImageFeatures)> = feats.iter().map(|(en, f)| (*en, f)).collect();
                 if c.put(&rows).is_err() {
                     *cache = None;
                 }

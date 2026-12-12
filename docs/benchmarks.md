@@ -306,7 +306,7 @@ shows the mean of the other two. Spec:
 | 2. `series`, 130 photos, 12 to 18 MP | 23.3 s | 15.9 s (1.5x) | 5.8 s (4x) | missed by 10.1 s |
 | 2. `vision`, 210 photos, 13 to 21 MP | 28.7 s | 15.4 s (1.9x) | 7.2 s (4x) | missed by 8.2 s |
 | 2. `native24`, 130 photos, 24 MP | 30.2 s | 19.9 s (1.5x) | 7.6 s (4x) | missed by 12.3 s |
-| 3. Scan again, nothing changed (Blast, 1,326 photos) | 91.1 s | 1.5 s | 3 s for 1,000 photos | met |
+| 3. Scan again, nothing changed (Blast, 1,326 photos) | 91.1 s (first scan; no cache before) | 1.5 s | 3 s for 1,000 photos | met |
 | 4. Duplicates caught at Balanced (144 labelled pairs) | 90 of 105, 3 false | 91 of 105, 4 false | at least 90, at most 4 false | met, and the disagreement check passed |
 | 5. Peak memory, `series` | 867 MB | 471 MB | 400 MB | missed by 71 MB |
 | 5. Peak memory, `vision` | 840 MB | 475 MB | 400 MB | missed by 75 MB |
@@ -340,7 +340,13 @@ against scaled decode and shrink (Rust, `jpeg-decoder`):
 
 A second run on `series` gave 513.1 and 320.5 ms (1.60x). These are smaller
 than the Pillow probe in the spec (2.2x, 4.0x, 1.8x), and end-to-end the gain
-is smaller again, because very large files stay slow to read at any scale.
+is smaller again. A standalone probe (jpeg-decoder 0.3.2, not the Tampi
+pipeline) showed that every one of the 470 camera JPEGs took the scaled path,
+with none falling back, including 22 progressive files in `native24`. A scaled
+decode of one progressive 24 MP file peaks at 91 to 159 MB of working memory,
+against about 23 MB for a baseline file. That is a lead for `native24`'s peak
+(22 progressive files, 8 workers), not for `series` or `vision`, which are all
+baseline JPEGs.
 
 ### Presets at 160 px
 
@@ -376,8 +382,9 @@ the ones it dropped.
 ### Thread split re-check
 
 Fast mode's split of rayon workers and ONNX intra-op threads, as
-`worker_threads` / `intra_threads` (this machine has 8 logical cores). Mean of
-two warm runs, after one warm-up run:
+`worker_threads` / `intra_threads` (this machine has 8 logical cores). Times are
+the mean of two warm runs, after one warm-up run; peaks are the highest of the
+three runs:
 
 | Split | Blast | `vision` | Blast peak | `vision` peak |
 |---|---|---|---|---|

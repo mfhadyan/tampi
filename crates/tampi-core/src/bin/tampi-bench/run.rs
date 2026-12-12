@@ -97,6 +97,23 @@ pub fn cmd_run(
             ),
         });
     }
+    // An existing file that is not a SQLite database is someone's file, not a cache: never let open() empty it.
+    if let Some(path) = &cache
+        && let Ok(mut f) = std::fs::File::open(path)
+    {
+        use std::io::Read;
+        let mut head = [0u8; 16];
+        let n = f.read(&mut head).unwrap_or(0);
+        if n > 0 && &head[..n] != b"SQLite format 3\0" {
+            return Err(tampi_core::Error::Io {
+                path: path.clone(),
+                source: std::io::Error::new(
+                    std::io::ErrorKind::InvalidInput,
+                    "--cache points at an existing file that is not a Tampi cache; choose another path",
+                ),
+            });
+        }
+    }
     let model = model.unwrap_or_else(default_model);
     let mut encoder = OnnxEncoder::new(&model, mode.intra_threads())?;
     eprintln!("model {} ({})", model.display(), encoder.model_id());

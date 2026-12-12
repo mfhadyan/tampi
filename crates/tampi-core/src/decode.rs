@@ -289,6 +289,7 @@ mod tests {
     #[test]
     fn scaled_decode_matches_full_decode() {
         let b = jpeg_bytes(&scene(2400, 1600), 90);
+        assert!(decode_jpeg_scaled(&b).is_some());
         let (a, f) = (decode_bytes(&b).unwrap(), decode_full(&b).unwrap());
         assert_eq!((a.width, a.height), (2400, 1600));
         assert_eq!(a.small.dimensions(), (512, 341));
@@ -309,6 +310,7 @@ mod tests {
     #[test]
     fn small_jpeg_takes_the_full_path() {
         let b = jpeg_bytes(&scene(1000, 800), 90);
+        assert!(decode_jpeg_scaled(&b).is_none());
         assert_eq!(decode_bytes(&b).unwrap(), decode_full(&b).unwrap());
     }
 
@@ -321,7 +323,9 @@ mod tests {
 
     #[test]
     fn large_cmyk_jpeg_falls_back_to_full_decode() {
-        let d = decode_bytes(&edge("cmyk_large.jpg")).unwrap();
+        let b = edge("cmyk_large.jpg");
+        assert!(decode_jpeg_scaled(&b).is_none());
+        let d = decode_bytes(&b).unwrap();
         assert_eq!((d.width, d.height), (1600, 1200));
         let c = px(&d.small, d.small.width() / 2, d.small.height() / 2);
         assert!(c[0] > 200 && c[1] < 60 && c[2] < 60, "cmyk {c:?}");
@@ -330,6 +334,7 @@ mod tests {
     #[test]
     fn large_progressive_jpeg_decodes_scaled() {
         let b = edge("progressive_large.jpg");
+        assert!(decode_jpeg_scaled(&b).is_some());
         let (a, f) = (decode_bytes(&b).unwrap(), decode_full(&b).unwrap());
         assert!(mean_abs_diff(&a.small, &f.small) <= 3.0);
         let red = px(&a.small, 20, 20);
