@@ -68,37 +68,69 @@ def render(out, pairs):
 
 def score(sample_csv, labels_csv):
     labels = {}
-    for r in csv.DictReader(Path(labels_csv).open(encoding="utf-8")):
-        labels[tuple(sorted((r["path_a"], r["path_b"])))] = r["label"] == "dup"
+    with Path(labels_csv).open(newline="", encoding="utf-8-sig") as f:
+        for i, r in enumerate(csv.DictReader(f), 2):
+            if r["label"] not in ("dup", "not_dup"):
+                sys.exit(f"labels row {i}: unknown label {r['label']!r} (expected dup or not_dup)")
+            labels[tuple(sorted((r["path_a"], r["path_b"])))] = r["label"] == "dup"
     stats = {"old": [0, 0], "new": [0, 0]}
-    for r in csv.DictReader(Path(sample_csv).open(encoding="utf-8")):
-        k = tuple(sorted((r["path_a"], r["path_b"])))
-        if k in labels:
+    missing = 0
+    with Path(sample_csv).open(newline="", encoding="utf-8-sig") as f:
+        for r in csv.DictReader(f):
+            k = tuple(sorted((r["path_a"], r["path_b"])))
+            if k not in labels:
+                missing += 1
+                continue
             stats[r["source"]][0] += labels[k]
             stats[r["source"]][1] += 1
-    rate = {s: d / n if n else 0.0 for s, (d, n) in stats.items()}
+    if missing:
+        sys.exit(f"{missing} sampled pair(s) have no label")
+    for s, (d, n) in stats.items():
+        if n == 0:
+            sys.exit(f"no labelled pairs for source {s!r}")
+    rate = {s: d / n for s, (d, n) in stats.items()}
     for s, (d, n) in stats.items():
         print(f"{s}: {d} / {n} dup, rate {rate[s]:.3f}")
     print("PASS" if rate["new"] >= rate["old"] else "FAIL")
 
 def selftest():
-    def rep(extra, t=0.9):
-        return {"settings": {"thresholds": {"embed": t, "hash": 4}},
-                "images": [{"rel_path": p} for p in "abcdef"],
-                "groups": [{"pairs": [{"a": 0, "b": 1, "cosine": 0.95, "hamming": 20},   # shared
-                                      {"a": 4, "b": 5, "cosine": 0.50, "hamming": 20},   # below both thresholds
-                                      extra]}]}
-    old = rep({"a": 2, "b": 3, "cosine": 0.95, "hamming": 20})   # c-d: old only
-    new = rep({"a": 3, "b": 2, "cosine": 0.20, "hamming": 2})    # d-c passes by hash: key is order-free
-    new["groups"][0]["pairs"].append({"a": 0, "b": 4, "cosine": 0.99, "hamming": 20})  # a-e: new only
-    old["groups"][0]["pairs"][2]["cosine"] = 0.95
+    import contextlib, io, tempfile
+    def rep(embed, pairs):  # pairs: (a, b, cosine, hamming) over images a..f
+        idx = {c: i for i, c in enumerate("abcdef")}
+        return {"settings": {"thresholds": {"embed": embed, "hash": 4}},
+                "images": [{"rel_path": c} for c in "abcdef"],
+                "groups": [{"pairs": [{"a": idx[a], "b": idx[b], "cosine": c, "hamming": h} for a, b, c, h in pairs]}]}
+    shared = ("a", "b", 0.96, 20)   # flagged by both
+    below = ("e", "f", 0.50, 20)    # flagged by neither
+    mid = ("c", "d", 0.93, 20)      # between old embed 0.95 and new embed 0.90: new flags it only
+    own_old = ("a", "c", 0.99, 20)  # only in the old report
+    own_new = ("b", "e", 0.99, 20)  # only in the new report
+    old = rep(0.95, [shared, below, mid, own_old])
+    new = rep(0.90, [shared, below, ("d", "c", 0.93, 20), own_new])  # reversed order: key is order-free
     o, n = diff(old, new)
-    assert o == [], o  # c-d is flagged by both (hash in new), so nothing is old-only here
-    assert n == [("a", "e")], n
-    new["groups"][0]["pairs"][2] = {"a": 3, "b": 2, "cosine": 0.20, "hamming": 20}  # now c-d is dropped by new
-    o, n = diff(old, new)
-    assert o == [("c", "d")] and n == [("a", "e")], (o, n)
-    assert ("a", "b") not in o + n and ("e", "f") not in o + n
+    assert o == [("a", "c")], o
+    assert n == [("b", "e"), ("c", "d")], n
+    assert flagged(old) & flagged(new) == {("a", "b")}
+
+    def run(sample_rows, label_rows, expect):
+        with tempfile.TemporaryDirectory() as d:
+            sp, lp = Path(d, "sample.csv"), Path(d, "pairs.csv")
+            sp.write_text("pair,path_a,path_b,source\n" + "".join(f"{i},{a},{b},{s}\n" for i, (a, b, s) in enumerate(sample_rows, 1)), encoding="utf-8")
+            lp.write_text("\ufeffpath_a,path_b,label\n" + "".join(f"{a},{b},{l}\n" for a, b, l in label_rows), encoding="utf-8")
+            out = io.StringIO()
+            try:
+                with contextlib.redirect_stdout(out):
+                    score(sp, lp)
+                got = out.getvalue().split()[-1]
+            except SystemExit as e:
+                got = f"exit:{e.code}"
+            assert got.startswith(expect), (expect, got)
+    S = [("a", "c", "old"), ("b", "e", "new")]
+    run(S, [("c", "a", "not_dup"), ("b", "e", "dup")], "PASS")      # reversed key, BOM header
+    run(S, [("a", "c", "dup"), ("b", "e", "not_dup")], "FAIL")
+    run(S, [("a", "c", "dup")], "exit:1 sampled pair")              # missing label
+    run(S, [("a", "c", "dup"), ("b", "e", "maybe")], "exit:labels row 3")  # unknown label
+    run([("a", "c", "old"), ("b", "e", "old")], [("a", "c", "dup"), ("b", "e", "dup")], "exit:no labelled pairs for source 'new'")
     print("ok")
 
 if __name__ == "__main__":
