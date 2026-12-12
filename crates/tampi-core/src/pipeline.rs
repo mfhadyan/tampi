@@ -83,7 +83,7 @@ pub struct Progress {
 }
 
 /// What the decode workers produce for one image. Only the ≤512 px features
-/// and the 224 tensor leave the worker; bytes and full-size pixels are dropped.
+/// and the 160 tensor leave the worker; bytes and full-size pixels are dropped.
 struct Analyzed {
     width: u32,
     height: u32,

@@ -94,7 +94,7 @@ tampi/
 
 ### 6.3 Encode (one decode per image)
 1. Decode once. Never hold more full-resolution decodes in memory than worker threads.
-2. **Embedding:** resize the whole image to 224×224 (no crop — crops can hide the shifted region), RGB, ImageNet mean/std normalization, run DINOv3 ViT-S/16. Use the **CLS token** (index 0 of `last_hidden_state`, equal to `pooler_output`), then L2-normalize.
+2. **Embedding:** resize the whole image to 160×160 (see docs/superpowers/specs/2026-12-11-scan-speed-design.md; no crop — crops can hide the shifted region), RGB, ImageNet mean/std normalization, run DINOv3 ViT-S/16. Use the **CLS token** (index 0 of `last_hidden_state`, equal to `pooler_output`), then L2-normalize.
    - If patch-token pooling is ever added: tokens 1–4 are **register tokens** and must be skipped.
 3. **dHash:** 64-bit difference hash on grayscale.
 4. **Sharpness:** variance of Laplacian on a 512 px-longest-side grayscale copy.

@@ -72,7 +72,7 @@ fn run_writes_report_json() {
     let r: tampi_core::report::RunReport = serde_json::from_str(&std::fs::read_to_string(&report).unwrap()).unwrap();
     let root = std::path::Path::new(&r.root);
     assert!(root.is_absolute() && root.ends_with("ds"), "{}", r.root);
-    assert_eq!((r.images.len(), r.model_id.as_str()), (3, "dinov3-vits16-cls-v1"));
+    assert_eq!((r.images.len(), r.model_id.as_str()), (3, "dinov3-vits16-cls-160-v1"));
     let g =
         r.groups.iter().find(|g| g.members.iter().any(|&i| r.images[i].rel_path == "a/x.png")).expect("x in a group");
     assert!(g.members.iter().any(|&i| r.images[i].rel_path == "a/x_copy.png"));

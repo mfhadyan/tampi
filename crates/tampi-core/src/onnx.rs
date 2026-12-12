@@ -12,7 +12,7 @@ use crate::preprocess::{INPUT_SIZE, TENSOR_LEN};
 use crate::{Error, Result};
 
 /// The model id the export script writes and the M4 cache keys on.
-pub const MODEL_ID: &str = "dinov3-vits16-cls-v1";
+pub const MODEL_ID: &str = "dinov3-vits16-cls-160-v1";
 /// Custom ONNX metadata key holding the model id.
 pub const MODEL_ID_KEY: &str = "tampi_model_id";
 pub const INPUT_NAME: &str = "pixel_values";
@@ -30,10 +30,17 @@ fn environment() -> Result<&'static Environment> {
         .map_err(|e| Error::Model(format!("cannot start ONNX Runtime: {e}")))
 }
 
-/// Encodes 224×224 tensors to L2-normalized 384-d CLS embeddings.
+/// Encodes 160×160 tensors to L2-normalized 384-d CLS embeddings.
 pub struct OnnxEncoder {
     session: Session,
     model_id: String,
+}
+
+fn check_model_id(found: &str) -> Result<()> {
+    if found == MODEL_ID {
+        return Ok(());
+    }
+    Err(Error::Model(format!("model is {found}, this build needs {MODEL_ID}; re-export with scripts/export_onnx.py")))
 }
 
 impl OnnxEncoder {
@@ -51,6 +58,7 @@ impl OnnxEncoder {
         let model_id = session.metadata().map_err(model_err)?.custom(MODEL_ID_KEY).ok_or_else(|| {
             Error::Model("missing tampi_model_id metadata; re-export with scripts/export_onnx.py".into())
         })?;
+        check_model_id(&model_id)?;
         Ok(OnnxEncoder { session, model_id })
     }
 }
@@ -85,5 +93,17 @@ impl Encoder for OnnxEncoder {
                 e
             })
             .collect())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn other_model_ids_are_rejected() {
+        assert!(check_model_id(MODEL_ID).is_ok());
+        let Err(Error::Model(m)) = check_model_id("dinov3-vits16-cls-v1") else { panic!("expected Error::Model") };
+        assert!(m.contains("dinov3-vits16-cls-v1") && m.contains("export_onnx.py"), "{m}");
     }
 }
