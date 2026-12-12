@@ -11,10 +11,10 @@ use crate::compare::Thresholds;
 
 /// Zero false positives on the calibration set (precision 1.000, recall 0.752).
 pub const STRICT: Thresholds = Thresholds { embed: 0.970, hash: 4 };
-/// The default: precision ≥ 0.95 with the most recall (precision 0.957, recall 0.857).
+/// The default: precision ≥ 0.95 with the most recall (precision 0.958, recall 0.867).
 pub const BALANCED: Thresholds = Thresholds { embed: 0.955, hash: 4 };
-/// Precision ≥ 0.85 with the most recall (precision 0.856, recall 0.905).
-pub const LOOSE: Thresholds = Thresholds { embed: 0.935, hash: 4 };
+/// Precision ≥ 0.85 with the most recall (precision 0.888, recall 0.905).
+pub const LOOSE: Thresholds = Thresholds { embed: 0.940, hash: 4 };
 
 /// The UI's sensitivity choice: Strict · Balanced · Loose (SPEC §6.4).
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
