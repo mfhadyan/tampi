@@ -60,7 +60,9 @@ class ClsWrapper(torch.nn.Module):
         return self.model(pixel_values=pixel_values).last_hidden_state[:, 0, :]
 
 
-# Pinned: must match tampi-core's decode_bytes + to_input_tensor.
+# Pinned: must match tampi-core's decode_bytes + to_input_tensor. Rust decodes
+# JPEGs of 1,024 px or more at a reduced DCT scale; the fixtures stay at most
+# 640 px, so they take the full path and parity holds.
 def preprocess(path):
     img = ImageOps.exif_transpose(Image.open(path))
     if img.mode in ("RGBA", "LA") or (img.mode == "P" and "transparency" in img.info):

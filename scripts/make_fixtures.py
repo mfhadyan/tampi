@@ -91,6 +91,16 @@ def _exif_datetime() -> bytes:
     return _encode(Image.new("L", (16, 16), 128), "JPEG", quality=95, exif=exif.tobytes())
 
 
+def _cmyk_large() -> bytes:
+    return _encode(Image.new("RGB", (1600, 1200), (255, 0, 0)).convert("CMYK"), "JPEG", quality=90)
+
+
+def _progressive_large() -> bytes:
+    img = Image.new("RGB", (1600, 1200), (255, 255, 255))
+    img.paste((255, 0, 0), (0, 0, 200, 200))
+    return _encode(img, "JPEG", quality=90, progressive=True)
+
+
 EDGE_FILES = {
     "orient6.jpg": _orient6,
     "cmyk.jpg": _cmyk,
@@ -102,6 +112,8 @@ EDGE_FILES = {
     "not_an_image.jpg": lambda: b"this is not an image",
     "empty.jpg": lambda: b"",
     "exif_datetime.jpg": _exif_datetime,
+    "cmyk_large.jpg": _cmyk_large,
+    "progressive_large.jpg": _progressive_large,
 }
 
 
