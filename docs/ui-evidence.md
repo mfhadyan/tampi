@@ -53,7 +53,7 @@ One table per screen, filled in by Tasks 9, 10, 12 and 13 with the same nine che
 | Screen | Checks | Chromium | WebView2 | WKWebView |
 |---|---|---|---|---|
 | Home | all nine | Task 9 (below) | pass x4, 2 states (Task 14, below) | owner run pending |
-| Home, Licenses dialog (`?screen=home&state=licenses`) | all nine | controller run pending | pass x4 (v1 release Task 3, below) | owner run pending |
+| Home, Licenses dialog (`?screen=home&state=licenses`) | all nine | pass x4 (v1 release Task 3, below) | pass x4 (v1 release Task 3, below) | owner run pending |
 | Setup | all nine | Task 9 (below) | pass x4 (Task 14, below) | owner run pending |
 | Scanning | all nine | Task 10 (below) | pass x4, 4 states (Task 14, below) | owner run pending |
 | Review | all nine, `.ph` >= 200px | Task 12 (below) | pass x4, 5 states; the scroll test fails at 1280x800 (Task 14, below); in pages: pass x4, 4 page states (Task 15, below) | owner run pending |
@@ -437,3 +437,5 @@ WebView2 (real app, `npm run tauri dev` with the debug port open, via `scripts/w
 | motion, layout | 1, 1 | 1, 1 |
 
 The dialog opened from the Licenses button, Esc closed it, and focus returned to the Licenses button. The debug port was closed and the app stopped afterwards.
+
+Chromium (Vite dev page in the Claude browser pane, `?screen=home&state=licenses`, `tampiEvidence()`; light and dark at 1440x900 and 1024x700): all four runs `ok: true` with the dialog open (nowrap 6, sizes 7, contrast-text 16, contrast-edges 2, motion 1, layout 1).
