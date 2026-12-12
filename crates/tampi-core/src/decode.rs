@@ -132,13 +132,73 @@ fn load_rgb_inner(bytes: &[u8]) -> image::ImageResult<RgbImage> {
 }
 
 /// [`load_rgb`] plus a Triangle-filtered copy that fits within
-/// [`SMALL_MAX_SIDE`] (no upscaling).
-pub fn decode_bytes(bytes: &[u8]) -> Result<Decoded> {
+/// [`SMALL_MAX_SIDE`] (no upscaling). Always the full-resolution decode.
+pub fn decode_full(bytes: &[u8]) -> Result<Decoded> {
     let rgb = load_rgb(bytes)?;
     let (width, height) = rgb.dimensions();
-    let (w, h) = fit_within(width, height, SMALL_MAX_SIDE);
-    let small = if (w, h) == (width, height) { rgb } else { imageops::resize(&rgb, w, h, FilterType::Triangle) };
-    Ok(Decoded { width, height, small })
+    Ok(shrink(rgb, width, height))
+}
+
+fn shrink(rgb: RgbImage, width: u32, height: u32) -> Decoded {
+    let (w, h) = fit_within(rgb.width(), rgb.height(), SMALL_MAX_SIDE);
+    let small = if (w, h) == rgb.dimensions() { rgb } else { imageops::resize(&rgb, w, h, FilterType::Triangle) };
+    Decoded { width, height, small }
+}
+
+/// [`decode_full`], but JPEGs of 1,024 px or more are decoded at a reduced DCT
+/// scale first, which skips most of the work for camera photos.
+pub fn decode_bytes(bytes: &[u8]) -> Result<Decoded> {
+    if image::guess_format(bytes).is_ok_and(|f| f == ImageFormat::Jpeg) {
+        if !jpeg_is_complete(bytes) {
+            return Err(Error::Decode("truncated JPEG: no end-of-image marker".into()));
+        }
+        if let Some(d) = decode_jpeg_scaled(bytes) {
+            return Ok(d);
+        }
+    }
+    decode_full(bytes)
+}
+
+/// `None` means "use the full path": small image, CMYK or 16-bit, or any
+/// decoder error or panic (the full path then reports the real error).
+fn decode_jpeg_scaled(bytes: &[u8]) -> Option<Decoded> {
+    std::panic::catch_unwind(AssertUnwindSafe(|| {
+        let mut dec = jpeg_decoder::Decoder::new(bytes);
+        dec.read_info().ok()?;
+        let info = dec.info()?;
+        if u32::from(info.width.max(info.height)) < 2 * SMALL_MAX_SIDE {
+            return None;
+        }
+        let (w, h) = dec.scale(SMALL_MAX_SIDE as u16, SMALL_MAX_SIDE as u16).ok()?;
+        let (w, h) = (u32::from(w), u32::from(h));
+        let pixels = dec.decode().ok()?;
+        let rgb = match info.pixel_format {
+            jpeg_decoder::PixelFormat::RGB24 => RgbImage::from_raw(w, h, pixels)?,
+            jpeg_decoder::PixelFormat::L8 => {
+                RgbImage::from_raw(w, h, pixels.iter().flat_map(|&v| [v, v, v]).collect())?
+            }
+            _ => return None,
+        };
+        let orientation = exif::Reader::new()
+            .read_from_container(&mut Cursor::new(bytes))
+            .ok()
+            .and_then(|e| e.get_field(exif::Tag::Orientation, exif::In::PRIMARY)?.value.get_uint(0))
+            .and_then(|o| u8::try_from(o).ok())
+            .and_then(image::metadata::Orientation::from_exif)
+            .unwrap_or(image::metadata::Orientation::NoTransforms);
+        use image::metadata::Orientation::{Rotate90, Rotate90FlipH, Rotate270, Rotate270FlipH};
+        let mut img = DynamicImage::ImageRgb8(rgb);
+        img.apply_orientation(orientation);
+        let (width, height) = (u32::from(info.width), u32::from(info.height));
+        let (width, height) = if matches!(orientation, Rotate90 | Rotate270 | Rotate90FlipH | Rotate270FlipH) {
+            (height, width)
+        } else {
+            (width, height)
+        };
+        Some(shrink(img.into_rgb8(), width, height))
+    }))
+    .ok()
+    .flatten()
 }
 
 pub fn read_file(path: &Path) -> Result<Vec<u8>> {
@@ -218,6 +278,91 @@ mod tests {
         assert_eq!(d.small.dimensions(), (512, 256));
         let s = decode_bytes(&png_bytes(&RgbImage::from_pixel(300, 200, Rgb([1, 2, 3])))).unwrap();
         assert_eq!(s.small.dimensions(), (300, 200));
+    }
+
+    fn mean_abs_diff(a: &RgbImage, b: &RgbImage) -> f64 {
+        assert_eq!(a.dimensions(), b.dimensions());
+        let sum: u64 = a.as_raw().iter().zip(b.as_raw()).map(|(x, y)| x.abs_diff(*y) as u64).sum();
+        sum as f64 / a.as_raw().len() as f64
+    }
+
+    #[test]
+    fn scaled_decode_matches_full_decode() {
+        let b = jpeg_bytes(&scene(2400, 1600), 90);
+        assert!(decode_jpeg_scaled(&b).is_some());
+        let (a, f) = (decode_bytes(&b).unwrap(), decode_full(&b).unwrap());
+        assert_eq!((a.width, a.height), (2400, 1600));
+        assert_eq!(a.small.dimensions(), (512, 341));
+        assert_eq!(f.small.dimensions(), (512, 341));
+        assert!(mean_abs_diff(&a.small, &f.small) <= 3.0);
+        assert!(crate::features::hamming(crate::features::dhash(&a.small), crate::features::dhash(&f.small)) <= 4);
+    }
+
+    #[test]
+    fn scaled_decode_reports_full_size_and_orientation() {
+        let b = with_orientation(&jpeg_bytes(&scene(2400, 1600), 90), 6);
+        let (a, f) = (decode_bytes(&b).unwrap(), decode_full(&b).unwrap());
+        assert_eq!((a.width, a.height), (1600, 2400));
+        assert_eq!(a.small.dimensions(), (341, 512));
+        assert!(mean_abs_diff(&a.small, &f.small) <= 3.0);
+    }
+
+    #[test]
+    fn small_jpeg_takes_the_full_path() {
+        let b = jpeg_bytes(&scene(1000, 800), 90);
+        assert!(decode_jpeg_scaled(&b).is_none());
+        assert_eq!(decode_bytes(&b).unwrap(), decode_full(&b).unwrap());
+    }
+
+    #[test]
+    fn large_truncated_jpeg_is_still_an_error() {
+        let full = jpeg_bytes(&scene(2400, 1600), 90);
+        let cut = &full[..full.len() * 6 / 10];
+        assert!(matches!(decode_bytes(cut), Err(Error::Decode(m)) if m.contains("truncated")));
+    }
+
+    #[test]
+    fn large_cmyk_jpeg_falls_back_to_full_decode() {
+        let b = edge("cmyk_large.jpg");
+        assert!(decode_jpeg_scaled(&b).is_none());
+        let d = decode_bytes(&b).unwrap();
+        assert_eq!((d.width, d.height), (1600, 1200));
+        let c = px(&d.small, d.small.width() / 2, d.small.height() / 2);
+        assert!(c[0] > 200 && c[1] < 60 && c[2] < 60, "cmyk {c:?}");
+    }
+
+    #[test]
+    fn large_progressive_jpeg_decodes_scaled() {
+        let b = edge("progressive_large.jpg");
+        assert!(decode_jpeg_scaled(&b).is_some());
+        let (a, f) = (decode_bytes(&b).unwrap(), decode_full(&b).unwrap());
+        assert!(mean_abs_diff(&a.small, &f.small) <= 3.0);
+        let red = px(&a.small, 20, 20);
+        assert!(red[0] > 200 && red[1] < 80 && red[2] < 80, "{red:?}");
+        assert!(px(&a.small, 400, 300).iter().all(|&c| c > 220));
+    }
+
+    /// Measurement tool, not a check: `TAMPI_DECODE_BENCH_DIR=<folder of JPEGs>`.
+    #[test]
+    #[ignore]
+    fn bench_scaled_vs_full() {
+        let Ok(dir) = std::env::var("TAMPI_DECODE_BENCH_DIR") else { return };
+        let mut paths: Vec<_> = std::fs::read_dir(dir)
+            .unwrap()
+            .map(|e| e.unwrap().path())
+            .filter(|p| p.extension().is_some_and(|e| e.eq_ignore_ascii_case("jpg")))
+            .collect();
+        paths.sort();
+        let files: Vec<Vec<u8>> = paths.iter().take(30).map(|p| std::fs::read(p).unwrap()).collect();
+        let time = |f: fn(&[u8]) -> Result<Decoded>| {
+            let t = std::time::Instant::now();
+            for b in &files {
+                f(b).unwrap();
+            }
+            t.elapsed().as_secs_f64() * 1000.0 / files.len() as f64
+        };
+        let (full, scaled) = (time(decode_full), time(decode_bytes));
+        println!("full {full:.1} ms, scaled {scaled:.1} ms per photo, gain {:.2}x", full / scaled);
     }
 
     #[test]

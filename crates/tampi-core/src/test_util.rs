@@ -50,6 +50,19 @@ pub fn jpeg_bytes(img: &RgbImage, quality: u8) -> Vec<u8> {
     out
 }
 
+/// `jpeg` with a minimal EXIF APP1 segment (Orientation only) after the SOI.
+pub fn with_orientation(jpeg: &[u8], orientation: u16) -> Vec<u8> {
+    let o = orientation.to_le_bytes();
+    let app1 = [
+        0xFF, 0xE1, 0x00, 0x22, b'E', b'x', b'i', b'f', 0, 0, // APP1, length 34
+        b'I', b'I', 0x2A, 0x00, 0x08, 0x00, 0x00, 0x00, // TIFF header, IFD0 at 8
+        0x01, 0x00, // one entry
+        0x12, 0x01, 0x03, 0x00, 0x01, 0x00, 0x00, 0x00, o[0], o[1], 0x00, 0x00, // Orientation
+        0x00, 0x00, 0x00, 0x00, // no next IFD
+    ];
+    [&jpeg[..2], &app1[..], &jpeg[2..]].concat()
+}
+
 /// Write `img` as PNG at `root/rel`, creating parent directories.
 pub fn write_png(root: &Path, rel: &str, img: &RgbImage) {
     let p = root.join(rel);

@@ -28,7 +28,7 @@ For a real dataset, run `npm run tauri dev -- --release` instead. The plain comm
 2. **Setup.** Choose the classes to scan and the settings. Each setting has an *i* button that explains it.
    - Sensitivity: Strict, Balanced or Loose.
    - Keep: which photo of a group stays.
-   - Mode: Fast uses every core. Background uses one, so the computer stays usable.
+   - Mode: Fast uses every core. Light uses half, with about half the peak memory, for up to 13% more time. Background uses one, so the computer stays usable.
    - Move to: by default `<dataset>_duplicates`, next to the dataset.
 
    The footer shows the image count and the time the scan should take.

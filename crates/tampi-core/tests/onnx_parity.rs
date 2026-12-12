@@ -30,7 +30,7 @@ fn missing_model_is_a_model_error() {
 #[test]
 fn model_id_comes_from_metadata() {
     let Some(p) = model_path() else { return };
-    assert_eq!(OnnxEncoder::new(&p, 1).unwrap().model_id(), "dinov3-vits16-cls-v1");
+    assert_eq!(OnnxEncoder::new(&p, 1).unwrap().model_id(), "dinov3-vits16-cls-160-v1");
 }
 
 #[test]

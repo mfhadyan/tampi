@@ -18,6 +18,8 @@ pub enum Error {
     Calibration(String),
     #[error("cleanup: {0}")]
     Cleanup(String),
+    #[error("cache: {0}")]
+    Cache(String),
     #[error("cancelled")]
     Cancelled,
 }

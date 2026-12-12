@@ -76,17 +76,21 @@ pub async fn start_scan(
     config: ScanConfig,
     on_progress: Channel<ScanProgress>,
 ) -> CmdResult<ScanSummary> {
+    let cache = app.path().app_local_data_dir().ok().map(|d| d.join("cache.db"));
     blocking(app, move |s| {
         let _guard = s.begin_scan()?;
         let root =
             std::path::absolute(&config.root).map_err(|source| Error::Io { path: config.root.into(), source })?;
         let mut encoder = OnnxEncoder::new(&model_path(), config.mode.intra_threads())?;
+        // The cache must never be written inside the folder being scanned.
+        let cache = cache.filter(|c| !tampi_core::fsutil::is_inside(c, &root));
         let run = RunConfig {
             root: root.clone(),
             classes: Some(config.classes),
             thresholds: Sensitivity::default().thresholds(),
             cross_class: false,
             mode: config.mode,
+            cache,
         };
         let report_progress = |p: tampi_core::pipeline::Progress| {
             let last = p.last.map(|rel| join_rel(&root, &rel).to_string_lossy().into_owned());

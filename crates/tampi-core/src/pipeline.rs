@@ -8,6 +8,7 @@ use std::time::Instant;
 use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
 
+use crate::cache::FeatureCache;
 use crate::compare::{Thresholds, find_candidates};
 use crate::decode::{decode_bytes, read_file};
 use crate::encoder::{Embedding, Encoder, cosine};
@@ -23,6 +24,8 @@ use crate::{Error, Result};
 pub enum Mode {
     #[default]
     Fast,
+    /// Half the cores: about half the peak memory for up to 13% more time (docs/benchmarks.md).
+    Light,
     Background,
 }
 
@@ -35,6 +38,7 @@ impl Mode {
     pub fn worker_threads(self) -> usize {
         match self {
             Mode::Fast => logical_cores(),
+            Mode::Light => (logical_cores() / 2).max(1),
             Mode::Background => 1,
         }
     }
@@ -43,13 +47,14 @@ impl Mode {
     pub fn intra_threads(self) -> usize {
         match self {
             Mode::Fast => logical_cores(),
+            Mode::Light => (logical_cores() / 2).max(1),
             Mode::Background => 1,
         }
     }
 
     pub fn batch_size(self) -> usize {
         match self {
-            Mode::Fast => 8,
+            Mode::Fast | Mode::Light => 8,
             Mode::Background => 1,
         }
     }
@@ -62,6 +67,16 @@ pub struct RunConfig {
     pub thresholds: Thresholds,
     pub cross_class: bool,
     pub mode: Mode,
+    /// SQLite file that keeps features between runs; `None` scans cold.
+    pub cache: Option<PathBuf>,
+}
+
+/// Bump whenever decoding, preprocessing or the stored feature values change.
+pub const FEATURES_VERSION: u32 = 1;
+
+/// Names what a cached row was computed with: the model plus the feature code.
+pub fn features_id(model_id: &str) -> String {
+    format!("{model_id}+features-v{FEATURES_VERSION}")
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -83,7 +98,7 @@ pub struct Progress {
 }
 
 /// What the decode workers produce for one image. Only the ≤512 px features
-/// and the 224 tensor leave the worker; bytes and full-size pixels are dropped.
+/// and the 160 tensor leave the worker; bytes and full-size pixels are dropped.
 struct Analyzed {
     width: u32,
     height: u32,
@@ -157,12 +172,47 @@ pub fn extract_features(
     cancel: &AtomicBool,
     pause: &AtomicBool,
 ) -> Result<Vec<FeatureResult>> {
+    extract_features_cached(entries, encoder, mode, None, on_progress, cancel, pause)
+}
+
+fn features_of(a: &Analyzed, embedding: Embedding) -> ImageFeatures {
+    ImageFeatures {
+        width: a.width,
+        height: a.height,
+        sharpness: a.sharpness,
+        dhash: a.dhash,
+        timestamp: a.timestamp,
+        timestamp_source: a.timestamp_source,
+        embedding,
+    }
+}
+
+/// [`extract_features`] that serves unchanged files from `cache` and stores each flushed batch.
+/// A cache write error only stops caching for the rest of the scan.
+fn extract_features_cached(
+    entries: &[ImageEntry],
+    encoder: &mut dyn Encoder,
+    mode: Mode,
+    cache: Option<&mut FeatureCache>,
+    on_progress: &dyn Fn(Progress),
+    cancel: &AtomicBool,
+    pause: &AtomicBool,
+) -> Result<Vec<FeatureResult>> {
     if cancel.load(Ordering::SeqCst) {
         return Err(Error::Cancelled);
     }
     let total = entries.len();
     let batch_size = mode.batch_size().max(1);
     let pool = worker_pool(mode)?;
+
+    let mut cache = cache;
+    let mut cached: Vec<Option<ImageFeatures>> = match cache.as_deref() {
+        Some(c) => entries.iter().map(|e| c.get(e)).collect(),
+        None => vec![None; total],
+    };
+    let misses: Vec<usize> = (0..total).filter(|&i| cached[i].is_none()).collect();
+    let hits = total - misses.len();
+    let misses = &misses;
 
     let mut analyzed: Vec<Option<Outcome>> = (0..total).map(|_| None).collect();
     let mut embeddings: Vec<Option<Embedding>> = vec![None; total];
@@ -171,26 +221,34 @@ pub fn extract_features(
     let mut cancelled = false;
 
     on_progress(Progress { phase: Phase::Encode, done: 0, total, last: None });
+    if hits > 0 {
+        on_progress(Progress { phase: Phase::Encode, done: hits, total, last: None });
+    }
     std::thread::scope(|s| {
         let (tx, rx) = crossbeam_channel::bounded::<(usize, Outcome)>(2 * batch_size);
         let stop = &stop;
         let pool = &pool;
         s.spawn(move || {
             pool.install(|| {
-                entries.par_iter().enumerate().for_each_with(tx, |tx, (i, entry)| {
+                misses.par_iter().for_each_with(tx, |tx, &i| {
                     if stop.load(Ordering::SeqCst) || cancel.load(Ordering::SeqCst) {
                         return;
                     }
                     // A send error means the consumer stopped; nothing to do.
-                    let _ = tx.send((i, analyze(entry)));
+                    let _ = tx.send((i, analyze(&entries[i])));
                 });
             });
         });
 
-        let mut handled = 0usize;
+        let mut handled = hits;
         let mut batch_ids: Vec<usize> = Vec::with_capacity(batch_size);
         let mut batch: Vec<Vec<f32>> = Vec::with_capacity(batch_size);
-        let mut flush = |batch_ids: &mut Vec<usize>, batch: &mut Vec<Vec<f32>>, handled: &mut usize| -> Result<()> {
+        let mut flush = |batch_ids: &mut Vec<usize>,
+                         batch: &mut Vec<Vec<f32>>,
+                         handled: &mut usize,
+                         analyzed: &[Option<Outcome>],
+                         cache: &mut Option<&mut FeatureCache>|
+         -> Result<()> {
             if batch.is_empty() {
                 return Ok(());
             }
@@ -204,6 +262,19 @@ pub fn extract_features(
             }
             for (&i, e) in batch_ids.iter().zip(out) {
                 embeddings[i] = Some(e);
+            }
+            if let Some(c) = cache.as_deref_mut() {
+                let feats: Vec<(&ImageEntry, ImageFeatures)> = batch_ids
+                    .iter()
+                    .filter_map(|&i| match (&analyzed[i], embeddings[i]) {
+                        (Some(Ok(a)), Some(e)) => Some((&entries[i], features_of(a, e))),
+                        _ => None,
+                    })
+                    .collect();
+                let rows: Vec<(&ImageEntry, &ImageFeatures)> = feats.iter().map(|(en, f)| (*en, f)).collect();
+                if c.put(&rows).is_err() {
+                    *cache = None;
+                }
             }
             *handled += batch.len();
             batch_ids.clear();
@@ -232,7 +303,7 @@ pub fn extract_features(
             analyzed[i] = Some(res);
             if batch.len() >= batch_size {
                 let last = batch_ids.last().map(|&j| entries[j].rel_path.clone());
-                if let Err(e) = flush(&mut batch_ids, &mut batch, &mut handled) {
+                if let Err(e) = flush(&mut batch_ids, &mut batch, &mut handled, &analyzed, &mut cache) {
                     encode_error = Some(e);
                     break;
                 }
@@ -245,7 +316,7 @@ pub fn extract_features(
         }
         if !cancelled && encode_error.is_none() {
             let last = batch_ids.last().map(|&j| entries[j].rel_path.clone());
-            match flush(&mut batch_ids, &mut batch, &mut handled) {
+            match flush(&mut batch_ids, &mut batch, &mut handled, &analyzed, &mut cache) {
                 Ok(()) => on_progress(Progress { phase: Phase::Encode, done: handled, total, last }),
                 Err(e) => encode_error = Some(e),
             }
@@ -265,19 +336,12 @@ pub fn extract_features(
         .iter()
         .enumerate()
         .map(|(i, entry)| match analyzed[i].take() {
+            _ if cached[i].is_some() => Ok(Ok(cached[i].take().expect("checked"))),
             Some(Ok(a)) => {
                 let Some(embedding) = embeddings[i] else {
                     return Err(Error::Model(format!("no embedding for {}", entry.rel_path)));
                 };
-                Ok(Ok(ImageFeatures {
-                    width: a.width,
-                    height: a.height,
-                    sharpness: a.sharpness,
-                    dhash: a.dhash,
-                    timestamp: a.timestamp,
-                    timestamp_source: a.timestamp_source,
-                    embedding,
-                }))
+                Ok(Ok(features_of(&a, embedding)))
             }
             Some(Err(reason)) => Ok(Err(reason)),
             None => Err(Error::Cancelled),
@@ -304,7 +368,7 @@ pub struct Extracted {
     pub encode_ms: u64,
 }
 
-/// Scan `config.root` and [`extract_features`]; uses only `root`, `classes` and `mode` of `config`.
+/// Scan `config.root` and [`extract_features`]; uses only `root`, `classes`, `mode` and `cache` of `config`.
 /// Setting `cancel` returns [`Error::Cancelled`]; `pause` holds encoding.
 pub fn extract(
     config: &RunConfig,
@@ -328,7 +392,12 @@ pub fn extract(
 
     // Decode + encode.
     let t_encode = Instant::now();
-    let features = extract_features(&scanned.images, encoder, config.mode, on_progress, cancel, pause)?;
+    let mut cache = config.cache.as_deref().and_then(|p| FeatureCache::open(p, &features_id(encoder.model_id())).ok());
+    let features =
+        extract_features_cached(&scanned.images, encoder, config.mode, cache.as_mut(), on_progress, cancel, pause)?;
+    if let Some(c) = cache.as_mut() {
+        let _ = c.prune_missing(&root);
+    }
     let encode_ms = ms_since(t_encode);
 
     // Dense images in scan order; decode failures join the scan skips.
@@ -496,6 +565,7 @@ mod tests {
             thresholds: Thresholds { embed: 0.92, hash: 4 },
             cross_class: false,
             mode: Mode::Fast,
+            cache: None,
         }
     }
     fn run_grid(c: &RunConfig) -> Result<RunReport> {
@@ -582,7 +652,7 @@ mod tests {
         write_png(d.path(), "a/three_copy.png", &img_c());
         write_png(d.path(), "b/four.png", &img_a());
         let expected = vec![vec!["a/one.png", "a/one_copy.png"], vec!["a/three.png", "a/three_copy.png"]];
-        for mode in [Mode::Fast, Mode::Background] {
+        for mode in [Mode::Fast, Mode::Light, Mode::Background] {
             let r = run_grid(&RunConfig { mode, ..cfg(d.path()) }).unwrap();
             assert_eq!(groups_as_paths(&r), expected, "{mode:?}");
             assert_eq!(r.settings.mode, mode);
@@ -752,6 +822,11 @@ mod tests {
         );
         let n = std::thread::available_parallelism().unwrap().get();
         assert_eq!((Mode::Fast.worker_threads(), Mode::Fast.intra_threads(), Mode::Fast.batch_size()), (n, n, 8));
+        let half = (n / 2).max(1);
+        assert_eq!(
+            (Mode::Light.worker_threads(), Mode::Light.intra_threads(), Mode::Light.batch_size()),
+            (half, half, 8)
+        );
     }
 
     fn extract_grid(c: &RunConfig) -> Extracted {
@@ -787,5 +862,99 @@ mod tests {
         let loose = ex.report(Thresholds { embed: 2.0, hash: 64 }, false, &|_| {}).unwrap();
         assert_eq!(loose.groups.len(), 1);
         assert_eq!(loose.groups[0].members.len(), 3);
+    }
+
+    fn cached_cfg(root: &Path, db: &Path) -> RunConfig {
+        RunConfig { cache: Some(db.into()), ..cfg(root) }
+    }
+
+    #[test]
+    fn second_run_with_cache_skips_decoding() {
+        let d = tempfile::tempdir().unwrap();
+        let db = tempfile::tempdir().unwrap().keep().join("cache.db");
+        write_png(d.path(), "a/one.png", &img_a());
+        write_png(d.path(), "a/one_copy.png", &img_a());
+        write_png(d.path(), "a/two.png", &img_b());
+        let c = cached_cfg(d.path(), &db);
+        let first = run_grid(&c).unwrap();
+        // Same length and mtime, unreadable content: only a cache hit can still succeed.
+        let victim = d.path().join("a/one_copy.png");
+        let mtime = std::fs::metadata(&victim).unwrap().modified().unwrap();
+        let len = std::fs::metadata(&victim).unwrap().len() as usize;
+        std::fs::write(&victim, vec![0xAB; len]).unwrap();
+        std::fs::File::options().write(true).open(&victim).unwrap().set_modified(mtime).unwrap();
+        let second = run_grid(&c).unwrap();
+        assert!(second.skipped.is_empty(), "{:?}", second.skipped);
+        assert_eq!(groups_as_paths(&second), groups_as_paths(&first));
+        assert_eq!(groups_as_paths(&second), vec![vec!["a/one.png", "a/one_copy.png"]]);
+    }
+
+    #[test]
+    fn changed_file_is_read_again() {
+        let d = tempfile::tempdir().unwrap();
+        let db = tempfile::tempdir().unwrap().keep().join("cache.db");
+        write_png(d.path(), "a/one.png", &img_a());
+        write_png(d.path(), "a/two.png", &img_c());
+        let c = cached_cfg(d.path(), &db);
+        run_grid(&c).unwrap();
+        write_png(d.path(), "a/two.png", &scene(200, 100));
+        let r = run_grid(&c).unwrap();
+        let two = r.images.iter().find(|i| i.rel_path == "a/two.png").unwrap();
+        assert_eq!((two.width, two.height), (200, 100));
+    }
+
+    #[test]
+    fn cancel_keeps_finished_rows_and_cache_stays_readable() {
+        let d = tempfile::tempdir().unwrap();
+        let db = tempfile::tempdir().unwrap().keep().join("cache.db");
+        for i in 0..20 {
+            write_png(d.path(), &format!("a/{i:02}.png"), &img_a());
+        }
+        let c = cached_cfg(d.path(), &db);
+        let batch = c.mode.batch_size();
+        let cancel = AtomicBool::new(false);
+        let on_progress = |p: Progress| {
+            if p.phase == Phase::Encode && p.done >= batch {
+                cancel.store(true, Ordering::SeqCst);
+            }
+        };
+        assert!(matches!(run(&c, &mut GridEncoder, &on_progress, &cancel), Err(Error::Cancelled)));
+        let cache = FeatureCache::open(&db, &features_id("grid-v1")).unwrap();
+        let entries = crate::scan::scan(d.path(), None).unwrap().images;
+        assert!(entries.iter().filter(|e| cache.get(e).is_some()).count() >= batch);
+        assert_eq!(run_grid(&c).unwrap().images.len(), 20);
+    }
+
+    #[test]
+    fn unopenable_cache_path_scans_without_cache() {
+        let d = tempfile::tempdir().unwrap();
+        write_png(d.path(), "a/one.png", &img_a());
+        write_png(d.path(), "a/one_copy.png", &img_a());
+        let not_a_file = tempfile::tempdir().unwrap();
+        let r = run_grid(&cached_cfg(d.path(), not_a_file.path())).unwrap();
+        assert_eq!(groups_as_paths(&r), vec![vec!["a/one.png", "a/one_copy.png"]]);
+    }
+
+    #[test]
+    fn progress_counts_cache_hits_as_done() {
+        let d = tempfile::tempdir().unwrap();
+        let db = tempfile::tempdir().unwrap().keep().join("cache.db");
+        for i in 0..5 {
+            write_png(d.path(), &format!("a/{i}.png"), &img_a());
+        }
+        let c = cached_cfg(d.path(), &db);
+        run_grid(&c).unwrap();
+        let events = Mutex::new(Vec::new());
+        run(&c, &mut GridEncoder, &|p| events.lock().unwrap().push(p), &AtomicBool::new(false)).unwrap();
+        let encode: Vec<usize> = events
+            .into_inner()
+            .unwrap()
+            .iter()
+            .filter(|e| e.phase == Phase::Encode)
+            .inspect(|e| assert_eq!(e.total, 5))
+            .map(|e| e.done)
+            .collect();
+        assert_eq!(encode[..2], [0, 5], "{encode:?}");
+        assert!(encode.windows(2).all(|w| w[0] <= w[1]) && encode.iter().all(|&d| d <= 5), "{encode:?}");
     }
 }

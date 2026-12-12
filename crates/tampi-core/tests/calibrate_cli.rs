@@ -103,7 +103,7 @@ fn calibrate_runs_end_to_end_on_synthetic_labels() {
     assert!(stdout.contains("labels: 24 dup, 24 not_dup") && stdout.contains("| Balanced |"), "{stdout}");
     let rec: tampi_core::calibrate::CalibrationRecord =
         serde_json::from_str(&std::fs::read_to_string(&record).unwrap()).unwrap();
-    assert_eq!(rec.model_id, "dinov3-vits16-cls-v1");
+    assert_eq!(rec.model_id, "dinov3-vits16-cls-160-v1");
     assert_eq!((rec.dup_pairs, rec.not_dup_pairs), (24, 24));
     assert!(rec.strict.embed >= rec.balanced.embed && rec.balanced.embed >= rec.loose.embed);
     assert!(rec.balanced.precision >= 0.95);

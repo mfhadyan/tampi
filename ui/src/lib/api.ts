@@ -3,7 +3,7 @@ import { Channel, convertFileSrc, invoke } from '@tauri-apps/api/core'
 
 export type Sensitivity = 'strict' | 'balanced' | 'loose'
 export type KeepRule = 'resolution' | 'sharpest' | 'earliest' | 'largest'
-export type Mode = 'fast' | 'background'
+export type Mode = 'fast' | 'light' | 'background'
 export type Phase = 'scan' | 'encode' | 'compare' | 'group'
 export type Action = 'keep' | 'move' | 'check'
 

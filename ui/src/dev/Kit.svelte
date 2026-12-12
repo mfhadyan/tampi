@@ -5,7 +5,7 @@
   import Segmented from '../components/Segmented.svelte'
   import { fileName, shortPath } from '../lib/format'
 
-  let mode = $state<'fast' | 'background'>('fast')
+  let mode = $state<'fast' | 'light' | 'background'>('fast')
   let sens = $state<'strict' | 'balanced' | 'loose'>('balanced')
   let confirm: Confirm
   let answer = $state('')
@@ -24,8 +24,8 @@
       {/each}
     </div>
     <div class="opts">
-      <div class="field"><span class="lab">Speed <Info label="About speed" text="Fast uses every core; Background leaves the computer usable." /></span>
-        <Segmented legend="Speed" name="mode" bind:value={mode} width="var(--ctl)" options={[{ value: 'fast', label: 'Fast' }, { value: 'background', label: 'Background' }]} /></div>
+      <div class="field"><span class="lab">Speed <Info label="About speed" text="Fast uses every core; Light uses half; Background leaves the computer usable." /></span>
+        <Segmented legend="Speed" name="mode" bind:value={mode} width="var(--ctl)" options={[{ value: 'fast', label: 'Fast' }, { value: 'light', label: 'Light' }, { value: 'background', label: 'Background' }]} /></div>
       <div class="field"><span class="lab">Sensitivity</span>
         <Segmented legend="Sensitivity" name="sens" bind:value={sens} width="var(--ctl)" options={[{ value: 'strict', label: 'Strict' }, { value: 'balanced', label: 'Balanced' }, { value: 'loose', label: 'Loose' }]} /></div>
       <div class="field"><span class="lab">Keep</span>

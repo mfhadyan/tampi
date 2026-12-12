@@ -288,3 +288,134 @@ source's group.
   Chaining no longer dominates.
 - 112 of the 930 links come from the hash rule alone, all at cosine ≥ 0.855.
 - The report is 0.58 MB.
+
+## Faster scans — 2026-12-12, tampi 0.1.0
+
+Machine W1 (as M0), release build, Fast mode, `tampi-bench run` with no
+cache, model `dinov3-vits16-cls-160-v1` (160 px input, JPEGs of 1,024 px or
+more decoded at a reduced scale). Each folder was run three times with files
+already in the OS cache. The first run is a warm-up and is dropped; the table
+shows the mean of the other two. Spec:
+`docs/superpowers/specs/2026-12-11-scan-speed-design.md`.
+
+### Goals
+
+| Goal | Before | After | Target | Result |
+|---|---|---|---|---|
+| 1. Blast, 1,326 photos of about 1 MP | 91.1 s | 52.7 s (1.7x) | 57 s required, 50 s wanted | required met; wanted missed by 2.7 s |
+| 2. `series`, 130 photos, 12 to 18 MP | 23.3 s | 15.9 s (1.5x) | 5.8 s (4x) | missed by 10.1 s |
+| 2. `vision`, 210 photos, 13 to 21 MP | 28.7 s | 15.4 s (1.9x) | 7.2 s (4x) | missed by 8.2 s |
+| 2. `native24`, 130 photos, 24 MP | 30.2 s | 19.9 s (1.5x) | 7.6 s (4x) | missed by 12.3 s |
+| 3. Scan again, nothing changed (Blast, 1,326 photos) | 91.1 s (first scan; no cache before) | 1.5 s | 3 s for 1,000 photos | met |
+| 4. Duplicates caught at Balanced (144 labelled pairs) | 90 of 105, 3 false | 91 of 105, 4 false | at least 90, at most 4 false | met, and the disagreement check passed |
+| 5. Peak memory, `series` | 867 MB | 471 MB | 400 MB | missed by 71 MB |
+| 5. Peak memory, `vision` | 840 MB | 475 MB | 400 MB | missed by 75 MB |
+| 5. Peak memory, `native24` | 1,297 to 1,475 MB | 1,005 MB | 400 MB | missed by 605 MB |
+
+Peak memory is the highest of the three runs. Per-run values: Blast 220, 221
+and 219 MB; `series` 373, 471 and 369 MB; `vision` 435, 475 and 469 MB;
+`native24` 1,005, 999 and 965 MB. Blast's peak was 319 MB before.
+
+Goal 2 is the owner's call at review; Goal 5 is reported to the owner. Both
+are short by a wide margin on 12 MP and larger files. Blast's 134 groups are
+the same at 160 px as in the spike (112 groups at 224 px).
+
+Goal 3 is the Task 4 measurement: Blast with `--cache`, 55.2 s cold and 1.5 s
+warm, 134 groups both times.
+
+On the full rice scan of 9,769 photos (Fast, Balanced) the time went from
+830.4 s to 506.5 s (1.6x) and the peak from 335 MB to 235 MB. The scan
+found 978 groups, up from 831, which the disagreement check below speaks to.
+
+### Scaled decoding
+
+`tampi-bench` decode bench, one thread, ms per photo, full decode and shrink
+against scaled decode and shrink (Rust, `jpeg-decoder`):
+
+| Folder | Full | Scaled | Gain |
+|---|---|---|---|
+| `series` | 536.7 | 336.4 | 1.60x |
+| `vision` | 248.7 | 104.5 | 2.38x |
+| `native24` | 676.6 | 407.8 | 1.66x |
+
+A second run on `series` gave 513.1 and 320.5 ms (1.60x). These are smaller
+than the Pillow probe in the spec (2.2x, 4.0x, 1.8x), and end-to-end the gain
+is smaller again. A standalone probe (jpeg-decoder 0.3.2, not the Tampi
+pipeline) showed that every one of the 470 camera JPEGs took the scaled path,
+with none falling back, including 22 progressive files in `native24`. A scaled
+decode of one progressive 24 MP file peaks at 91 to 159 MB of working memory,
+against about 23 MB for a baseline file. That is a lead for `native24`'s peak
+(22 progressive files, 8 workers), not for `series` or `vision`, which are all
+baseline JPEGs.
+
+### Presets at 160 px
+
+`tampi-bench calibrate` on the final pipeline, same 144 labelled pairs (105
+`dup`, 39 `not_dup`), T_hash 4:
+
+| Preset | T_embed (before) | T_embed | Precision | Recall | TP | FP |
+|---|---|---|---|---|---|---|
+| Strict | 0.985 | 0.970 | 1.000 | 0.752 | 79 | 0 |
+| Balanced | 0.970 | 0.955 | 0.958 | 0.867 | 91 | 4 |
+| Loose | 0.945 | 0.940 | 0.888 | 0.905 | 95 | 12 |
+
+Before, at 224 px: Strict 73 TP and 0 FP, Balanced 90 TP and 3 FP, Loose 101
+TP and 17 FP (see M1). The new Loose catches 6 fewer duplicates and makes 5
+fewer false matches.
+
+### Disagreement check
+
+A fixed set of photo pairs flagged by one setup and not the other (224 px
+Balanced against 160 px Balanced, rice dataset). Pairs only the old setup
+flags: 944. Pairs only the new one flags: 2,638. The owner labelled 30 from
+each, blind, sampled with seed 20261212. Record:
+`calibration/disagreement-2026-12.csv`.
+
+| Group | Real duplicates | Rate |
+|---|---|---|
+| Only the old setup flags | 28 of 30 | 0.933 |
+| Only the new setup flags | 29 of 30 | 0.967 |
+
+Pass: the new setup's extra pairs are at least as often real duplicates as
+the ones it dropped.
+
+### Thread split re-check
+
+Fast mode's split of rayon workers and ONNX intra-op threads, as
+`worker_threads` / `intra_threads` (this machine has 8 logical cores). Times are
+the mean of two warm runs, after one warm-up run; peaks are the highest of the
+three runs:
+
+| Split | Blast | `vision` | Blast peak | `vision` peak |
+|---|---|---|---|---|
+| 8 / 8 (default) | 52.7 s | 15.4 s | 221 MB | 475 MB |
+| 4 / 4 | 54.8 s | 15.7 s | 194 MB | 216 MB |
+| 8 / 4 | 90.3 s | 21.8 s | 218 MB | 461 MB |
+
+Neither split is 10% faster on both folders, so the default stays 8 / 8. 4 / 4
+costs 4% on Blast and 2% on `vision`, and cuts `vision`'s peak memory by more
+than half.
+
+### Light mode
+
+The 4 / 4 split added as a third mode, Light: half the logical cores for both
+the rayon workers and ONNX intra-op threads, batch 8. Fast stays the default.
+Measured with the Android emulator closed; an earlier attempt with it running
+took up to 2.6 times as long and is not used. The 8 / 8 and 4 / 4 builds were
+alternated run by run, so both saw the same background load. Times are the
+mean of two runs after a warm-up; peaks are the highest of the three runs:
+
+| Folder | Fast | Light | Change | Fast peak | Light peak |
+|---|---|---|---|---|---|
+| Blast | 53.4 s | 53.8 s | +1% | 220 MB | 195 MB |
+| `series` | 16.5 s | 18.7 s | +13% | 493 MB | 262 MB |
+| `vision` | 15.8 s | 15.6 s | -2% | 446 MB | 208 MB |
+| `native24` | 20.0 s | 21.9 s | +10% | 1,135 MB | 681 MB |
+
+With Light, `series` and `vision` meet Goal 5 (400 MB). `native24` is still
+281 MB over.
+
+Background on Blast, two runs: 120.1 s and 110.2 s (mean 115.2 s), peak
+145 MB. The setup screen's time estimate uses 0.040, 0.041 and 0.087 s per
+photo for Fast, Light and Background, from these Blast runs. Camera photos take
+longer per photo, so the estimate is low for them.

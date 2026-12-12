@@ -26,6 +26,7 @@ struct Cli {
 #[derive(Clone, Copy, ValueEnum)]
 enum ModeArg {
     Fast,
+    Light,
     Background,
 }
 
@@ -33,6 +34,7 @@ impl From<ModeArg> for Mode {
     fn from(m: ModeArg) -> Mode {
         match m {
             ModeArg::Fast => Mode::Fast,
+            ModeArg::Light => Mode::Light,
             ModeArg::Background => Mode::Background,
         }
     }
@@ -105,6 +107,9 @@ enum Command {
         /// Write the report here instead of stdout.
         #[arg(long)]
         out: Option<PathBuf>,
+        /// Keep features between runs in this SQLite file; off by default so benchmarks stay cold.
+        #[arg(long, value_name = "FILE")]
+        cache: Option<PathBuf>,
     },
     /// Plan which duplicates of a run report to move out of the dataset. Changes nothing.
     Plan {
@@ -204,10 +209,10 @@ fn main() -> ExitCode {
     let result = match cli.command {
         Command::Synth { input, output } => tampi_core::synth::synth_dir(&input, &output)
             .map(|n| println!("wrote {n} families (9 files each) to {}", output.display())),
-        Command::Run { root, model, mode, sensitivity, t_embed, t_hash, cross_class, classes, out } => {
+        Command::Run { root, model, mode, sensitivity, t_embed, t_hash, cross_class, classes, out, cache } => {
             let preset = Sensitivity::from(sensitivity).thresholds();
             let thresholds = Thresholds { embed: t_embed.unwrap_or(preset.embed), hash: t_hash.unwrap_or(preset.hash) };
-            run::cmd_run(root, model, mode.into(), thresholds, cross_class, classes, out)
+            run::cmd_run(root, model, mode.into(), thresholds, cross_class, classes, out, cache)
         }
         Command::Plan { report, out, root, to, keep } => cleanup::cmd_plan(report, out, root, to, keep.into()),
         Command::Apply { plan } => cleanup::cmd_apply(plan),

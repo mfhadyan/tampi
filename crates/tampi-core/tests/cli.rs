@@ -50,6 +50,46 @@ fn run_refuses_out_inside_the_dataset_root() {
 }
 
 #[test]
+fn run_refuses_cache_inside_the_dataset_root() {
+    let d = tempfile::tempdir().unwrap();
+    common::write_scene_png(&d.path().join("a/x.png"), false);
+    let target = d.path().join("cache.db");
+    let out = std::process::Command::new(env!("CARGO_BIN_EXE_tampi-bench"))
+        .arg("run")
+        .arg(d.path())
+        .args(["--model", "no-such-model.onnx"])
+        .arg("--cache")
+        .arg(&target)
+        .output()
+        .unwrap();
+    assert_eq!(out.status.code(), Some(1));
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(stderr.contains("inside the dataset root"), "{stderr}");
+    assert!(!target.exists());
+}
+
+#[test]
+fn run_refuses_cache_that_is_not_a_cache_file() {
+    let d = tempfile::tempdir().unwrap();
+    let root = d.path().join("ds");
+    common::write_scene_png(&root.join("a/x.png"), false);
+    let victim = d.path().join("report.json");
+    std::fs::write(&victim, "{\"keep\": true}").unwrap();
+    let out = std::process::Command::new(env!("CARGO_BIN_EXE_tampi-bench"))
+        .arg("run")
+        .arg(&root)
+        .args(["--model", "no-such-model.onnx"])
+        .arg("--cache")
+        .arg(&victim)
+        .output()
+        .unwrap();
+    assert_eq!(out.status.code(), Some(1));
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(stderr.contains("not a Tampi cache"), "{stderr}");
+    assert_eq!(std::fs::read_to_string(&victim).unwrap(), "{\"keep\": true}");
+}
+
+#[test]
 fn run_writes_report_json() {
     let Some(model) = common::model_path() else { return };
     let d = tempfile::tempdir().unwrap();
@@ -72,7 +112,7 @@ fn run_writes_report_json() {
     let r: tampi_core::report::RunReport = serde_json::from_str(&std::fs::read_to_string(&report).unwrap()).unwrap();
     let root = std::path::Path::new(&r.root);
     assert!(root.is_absolute() && root.ends_with("ds"), "{}", r.root);
-    assert_eq!((r.images.len(), r.model_id.as_str()), (3, "dinov3-vits16-cls-v1"));
+    assert_eq!((r.images.len(), r.model_id.as_str()), (3, "dinov3-vits16-cls-160-v1"));
     let g =
         r.groups.iter().find(|g| g.members.iter().any(|&i| r.images[i].rel_path == "a/x.png")).expect("x in a group");
     assert!(g.members.iter().any(|&i| r.images[i].rel_path == "a/x_copy.png"));

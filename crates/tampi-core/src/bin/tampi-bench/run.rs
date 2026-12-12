@@ -71,6 +71,7 @@ pub fn cmd_run(
     cross_class: bool,
     classes: Vec<String>,
     out: Option<PathBuf>,
+    cache: Option<PathBuf>,
 ) -> tampi_core::Result<()> {
     let started = Instant::now();
     // Nothing writes inside a dataset root: a mistyped --out must never replace a photo.
@@ -85,6 +86,34 @@ pub fn cmd_run(
             ),
         });
     }
+    if let Some(path) = &cache
+        && is_inside(path, &root)
+    {
+        return Err(tampi_core::Error::Io {
+            path: path.clone(),
+            source: std::io::Error::new(
+                std::io::ErrorKind::InvalidInput,
+                "--cache is inside the dataset root; keep the cache elsewhere",
+            ),
+        });
+    }
+    // An existing file that is not a SQLite database is someone's file, not a cache: never let open() empty it.
+    if let Some(path) = &cache
+        && let Ok(mut f) = std::fs::File::open(path)
+    {
+        use std::io::Read;
+        let mut head = [0u8; 16];
+        let n = f.read(&mut head).unwrap_or(0);
+        if n > 0 && &head[..n] != b"SQLite format 3\0" {
+            return Err(tampi_core::Error::Io {
+                path: path.clone(),
+                source: std::io::Error::new(
+                    std::io::ErrorKind::InvalidInput,
+                    "--cache points at an existing file that is not a Tampi cache; choose another path",
+                ),
+            });
+        }
+    }
     let model = model.unwrap_or_else(default_model);
     let mut encoder = OnnxEncoder::new(&model, mode.intra_threads())?;
     eprintln!("model {} ({})", model.display(), encoder.model_id());
@@ -94,6 +123,7 @@ pub fn cmd_run(
         thresholds,
         cross_class,
         mode,
+        cache,
     };
     let printer = ProgressPrinter::new();
     let report = run(&config, &mut encoder, &|p| printer.on_progress(p), &AtomicBool::new(false))?;

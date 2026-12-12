@@ -87,14 +87,15 @@ tampi/
 - Always ignore `_duplicates/` and `.tampi/`.
 
 ### 6.2 Cache
-- Location: `<root>/.tampi/cache.db` (travels with the dataset).
-- Key: relative path + file size + mtime + model ID. If any changes, re-encode that file only.
-- Stored per image: dHash (u64), embedding (384 × f32, L2-normalized), width, height, sharpness, timestamp, file size.
+- Location: never inside a dataset. The app uses `cache.db` in its local app data folder; `tampi-bench run --cache <FILE>` takes any path outside the dataset root. See docs/superpowers/specs/2026-12-11-scan-speed-design.md.
+- Key: absolute path. A row is a hit only if file size, mtime (ns) and the features ID (`<model ID>+features-v<N>`) also match; otherwise that file alone is re-read and the row replaced.
+- Stored per image: width, height, sharpness, dHash (u64), timestamp and its source, embedding (384 × f32, L2-normalized). Skipped files are not stored.
+- A damaged or older-schema file is replaced; a cache that cannot be opened or written never stops a scan. Rows for files gone from the scanned root are pruned after each completed scan.
 - Thumbnails (256 px longest side, JPEG) in `<root>/.tampi/thumbs/`, generated lazily for review.
 
 ### 6.3 Encode (one decode per image)
 1. Decode once. Never hold more full-resolution decodes in memory than worker threads.
-2. **Embedding:** resize the whole image to 224×224 (no crop — crops can hide the shifted region), RGB, ImageNet mean/std normalization, run DINOv3 ViT-S/16. Use the **CLS token** (index 0 of `last_hidden_state`, equal to `pooler_output`), then L2-normalize.
+2. **Embedding:** resize the whole image to 160×160 (see docs/superpowers/specs/2026-12-11-scan-speed-design.md; no crop — crops can hide the shifted region), RGB, ImageNet mean/std normalization, run DINOv3 ViT-S/16. Use the **CLS token** (index 0 of `last_hidden_state`, equal to `pooler_output`), then L2-normalize.
    - If patch-token pooling is ever added: tokens 1–4 are **register tokens** and must be skipped.
 3. **dHash:** 64-bit difference hash on grayscale.
 4. **Sharpness:** variance of Laplacian on a 512 px-longest-side grayscale copy.
@@ -129,18 +130,18 @@ Final tiebreak: filename sort order. User can override per group.
 - Every action writes `<root>/.tampi/log-<YYYYMMDD-HHMMSS>.csv` with: `original_path, new_path, method, group_id, keeper_path, similarity, rule`.
 - **Undo last action** for Move (moves files back using the log). For Trash, show: "Restore from Recycle Bin/Trash" (cross-platform programmatic restore is not reliable).
 - **Clean without review**: applies all suggestions directly. Same Move/Trash + log + undo; still never hard-deletes.
-- Invalidate cache entries for moved files.
+- Cache rows of moved files are pruned on the next scan (see docs/superpowers/specs/2026-12-11-scan-speed-design.md).
 
 ## 7. Performance modes
 
-| | Fast (default) | Background |
-|---|---|---|
-| Worker threads (rayon) | all logical cores | 1 |
-| ORT intra-op threads | all logical cores | 1 |
-| Batch size | 8 | 1 |
-| Process priority | normal | below normal (Windows) / `nice` (macOS) |
-| Pause / Resume / Cancel | yes | yes |
-| Resume after app restart | yes (from cache) | yes (from cache) |
+| | Fast (default) | Light | Background |
+|---|---|---|---|
+| Worker threads (rayon) | all logical cores | half the logical cores | 1 |
+| ORT intra-op threads | all logical cores | half the logical cores | 1 |
+| Batch size | 8 | 8 | 1 |
+| Process priority | normal | normal | below normal (Windows) / `nice` (macOS) |
+| Pause / Resume / Cancel | yes | yes | yes |
+| Resume after app restart | yes (from cache) | yes (from cache) | yes (from cache) |
 
 Progress events stream to the UI: images done / total, current phase, ETA.
 
@@ -186,7 +187,7 @@ Two data sources, used for different purposes:
    - Class checklist with image counts (all selected by default; `Select all` / `None`).
    - Sensitivity: `Strict · Balanced · Loose`
    - Keep: `Highest resolution ▾`
-   - Mode: `Fast · Background`
+   - Mode: `Fast · Light · Background`
    - Toggle: `Cross-class check` (off)
    - Move to: `_duplicates ▾` (or `Trash`, or choose folder)
    - Primary CTA: `Scan`

@@ -15,9 +15,9 @@ reference embeddings for the Rust parity test.
   uv run scripts/export_onnx.py --out models/dinov3-vits16.onnx \\
       --fixtures fixtures/source [--reference fixtures/reference_embeddings.json]
 
-The ONNX contract: input `pixel_values` [N,3,224,224] float32, output `cls`
+The ONNX contract: input `pixel_values` [N,3,160,160] float32, output `cls`
 [N,384] (raw CLS token, not normalized), opset 17, dynamic N, metadata
-`tampi_model_id = dinov3-vits16-cls-v1`.
+`tampi_model_id = dinov3-vits16-cls-160-v1`.
 
 Needs Hugging Face access to the gated model (`hf auth login`). Without
 `--reference` the script validates but writes no reference file (CI).
@@ -39,9 +39,10 @@ from PIL import Image, ImageOps
 from transformers import AutoModel
 
 MODEL_REPO = "facebook/dinov3-vits16-pretrain-lvd1689m"
-MODEL_ID = "dinov3-vits16-cls-v1"
+MODEL_ID = "dinov3-vits16-cls-160-v1"
+INPUT_SIZE = 160
 MODEL_ID_KEY = "tampi_model_id"
-PREPROCESS_ID = "exif_transpose>flatten_white>fit512_bilinear>224_bilinear>imagenet"
+PREPROCESS_ID = "exif_transpose>flatten_white>fit512_bilinear>160_bilinear>imagenet"
 MEAN = np.array([0.485, 0.456, 0.406], dtype=np.float32)
 STD = np.array([0.229, 0.224, 0.225], dtype=np.float32)
 FIXTURE_EXTENSIONS = {".jpg", ".jpeg", ".png", ".webp"}
@@ -59,7 +60,9 @@ class ClsWrapper(torch.nn.Module):
         return self.model(pixel_values=pixel_values).last_hidden_state[:, 0, :]
 
 
-# Pinned: must match tampi-core's decode_bytes + to_input_tensor.
+# Pinned: must match tampi-core's decode_bytes + to_input_tensor. Rust decodes
+# JPEGs of 1,024 px or more at a reduced DCT scale; the fixtures stay at most
+# 640 px, so they take the full path and parity holds.
 def preprocess(path):
     img = ImageOps.exif_transpose(Image.open(path))
     if img.mode in ("RGBA", "LA") or (img.mode == "P" and "transparency" in img.info):
@@ -70,7 +73,7 @@ def preprocess(path):
     if max(w, h) > 512:
         s = 512 / max(w, h)
         img = img.resize((512, max(1, math.floor(h * s + 0.5))) if w >= h else (max(1, math.floor(w * s + 0.5)), 512), Image.BILINEAR)
-    img = img.resize((224, 224), Image.BILINEAR)
+    img = img.resize((INPUT_SIZE, INPUT_SIZE), Image.BILINEAR)
     x = (np.asarray(img, dtype=np.float32) / 255.0 - MEAN) / STD
     return x.transpose(2, 0, 1)
 
@@ -89,7 +92,7 @@ def export(model: torch.nn.Module, out: Path) -> None:
     with torch.no_grad():
         torch.onnx.export(
             wrapper,
-            torch.zeros(2, 3, 224, 224),
+            torch.zeros(2, 3, INPUT_SIZE, INPUT_SIZE),
             str(out),
             input_names=["pixel_values"],
             output_names=["cls"],
