@@ -62,3 +62,15 @@ fn batch_size_does_not_change_embeddings() {
         assert!(cosine(&batched[i], &single[0]) >= 0.99999, "{}", names[i]);
     }
 }
+
+#[test]
+fn encoder_loads_model_from_path_with_spaces_and_non_ascii() {
+    let Some(p) = model_path() else { return };
+    let dir = tempfile::tempdir().unwrap().keep().join("Nama Saya ü");
+    std::fs::create_dir_all(&dir).unwrap();
+    let copy = dir.join("m.onnx");
+    std::fs::copy(&p, &copy).unwrap();
+    let enc = OnnxEncoder::new(&copy, 1);
+    std::fs::remove_dir_all(dir.parent().unwrap()).ok();
+    assert_eq!(enc.unwrap().model_id(), "dinov3-vits16-cls-160-v1");
+}

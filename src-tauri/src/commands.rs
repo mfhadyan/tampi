@@ -77,11 +77,12 @@ pub async fn start_scan(
     on_progress: Channel<ScanProgress>,
 ) -> CmdResult<ScanSummary> {
     let cache = app.path().app_local_data_dir().ok().map(|d| d.join("cache.db"));
+    let model = model_path(&app);
     blocking(app, move |s| {
         let _guard = s.begin_scan()?;
         let root =
             std::path::absolute(&config.root).map_err(|source| Error::Io { path: config.root.into(), source })?;
-        let mut encoder = OnnxEncoder::new(&model_path(), config.mode.intra_threads())?;
+        let mut encoder = OnnxEncoder::new(&model, config.mode.intra_threads())?;
         // The cache must never be written inside the folder being scanned.
         let cache = cache.filter(|c| !tampi_core::fsutil::is_inside(c, &root));
         let run = RunConfig {
@@ -157,9 +158,9 @@ pub async fn undo(app: AppHandle, dest: String) -> CmdResult<UndoResult> {
 }
 
 #[tauri::command(rename_all = "snake_case")]
-pub async fn model() -> CmdResult<ModelStatus> {
-    off_main(|| {
-        let path = model_path();
+pub async fn model(app: AppHandle) -> CmdResult<ModelStatus> {
+    off_main(move || {
+        let path = model_path(&app);
         Ok(ModelStatus { found: path.is_file(), path: path.to_string_lossy().into_owned() })
     })
     .await

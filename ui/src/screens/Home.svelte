@@ -73,7 +73,7 @@
       <button type="button" class="btn primary" disabled={blocked} onclick={choose}>Open folder</button>
     </div>
     {#if blocked && status}
-      <p class="err" role="alert">Model not found at {status.path}. Put dinov3-vits16.onnx there or set TAMPI_MODEL.</p>
+      <p class="err" role="alert">Tampi's model is missing from {status.path}. Reinstall Tampi, or set TAMPI_MODEL to a model file.</p>
     {:else if error}
       <p class="err" role="alert">{error}</p>
     {/if}
