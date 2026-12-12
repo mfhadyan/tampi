@@ -26,6 +26,7 @@ struct Cli {
 #[derive(Clone, Copy, ValueEnum)]
 enum ModeArg {
     Fast,
+    Light,
     Background,
 }
 
@@ -33,6 +34,7 @@ impl From<ModeArg> for Mode {
     fn from(m: ModeArg) -> Mode {
         match m {
             ModeArg::Fast => Mode::Fast,
+            ModeArg::Light => Mode::Light,
             ModeArg::Background => Mode::Background,
         }
     }

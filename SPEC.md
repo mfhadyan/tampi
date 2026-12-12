@@ -134,14 +134,14 @@ Final tiebreak: filename sort order. User can override per group.
 
 ## 7. Performance modes
 
-| | Fast (default) | Background |
-|---|---|---|
-| Worker threads (rayon) | all logical cores | 1 |
-| ORT intra-op threads | all logical cores | 1 |
-| Batch size | 8 | 1 |
-| Process priority | normal | below normal (Windows) / `nice` (macOS) |
-| Pause / Resume / Cancel | yes | yes |
-| Resume after app restart | yes (from cache) | yes (from cache) |
+| | Fast (default) | Light | Background |
+|---|---|---|---|
+| Worker threads (rayon) | all logical cores | half the logical cores | 1 |
+| ORT intra-op threads | all logical cores | half the logical cores | 1 |
+| Batch size | 8 | 8 | 1 |
+| Process priority | normal | normal | below normal (Windows) / `nice` (macOS) |
+| Pause / Resume / Cancel | yes | yes | yes |
+| Resume after app restart | yes (from cache) | yes (from cache) | yes (from cache) |
 
 Progress events stream to the UI: images done / total, current phase, ETA.
 
@@ -187,7 +187,7 @@ Two data sources, used for different purposes:
    - Class checklist with image counts (all selected by default; `Select all` / `None`).
    - Sensitivity: `Strict · Balanced · Loose`
    - Keep: `Highest resolution ▾`
-   - Mode: `Fast · Background`
+   - Mode: `Fast · Light · Background`
    - Toggle: `Cross-class check` (off)
    - Move to: `_duplicates ▾` (or `Trash`, or choose folder)
    - Primary CTA: `Scan`

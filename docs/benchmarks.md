@@ -395,3 +395,27 @@ three runs:
 Neither split is 10% faster on both folders, so the default stays 8 / 8. 4 / 4
 costs 4% on Blast and 2% on `vision`, and cuts `vision`'s peak memory by more
 than half.
+
+### Light mode
+
+The 4 / 4 split added as a third mode, Light: half the logical cores for both
+the rayon workers and ONNX intra-op threads, batch 8. Fast stays the default.
+Measured with the Android emulator closed; an earlier attempt with it running
+took up to 2.6 times as long and is not used. The 8 / 8 and 4 / 4 builds were
+alternated run by run, so both saw the same background load. Times are the
+mean of two runs after a warm-up; peaks are the highest of the three runs:
+
+| Folder | Fast | Light | Change | Fast peak | Light peak |
+|---|---|---|---|---|---|
+| Blast | 53.4 s | 53.8 s | +1% | 220 MB | 195 MB |
+| `series` | 16.5 s | 18.7 s | +13% | 493 MB | 262 MB |
+| `vision` | 15.8 s | 15.6 s | -2% | 446 MB | 208 MB |
+| `native24` | 20.0 s | 21.9 s | +10% | 1,135 MB | 681 MB |
+
+With Light, `series` and `vision` meet Goal 5 (400 MB). `native24` is still
+281 MB over.
+
+Background on Blast, two runs: 120.1 s and 110.2 s (mean 115.2 s), peak
+145 MB. The setup screen's time estimate uses 0.040, 0.041 and 0.087 s per
+photo for Fast, Light and Background, from these Blast runs. Camera photos take
+longer per photo, so the estimate is low for them.

@@ -96,7 +96,7 @@
   <div class="meta num">
     <span>{phaseLabel(phase, comparing)}</span>
     {#if paused}<span>Paused</span>{:else if !comparing}<span>{left ?? 'Estimating…'}</span>{/if}
-    <span>{settings.mode === 'fast' ? 'Fast' : 'Background'}</span>
+    <span>{{ fast: 'Fast', light: 'Light', background: 'Background' }[settings.mode]}</span>
   </div>
   <div class="strip">{#each strip as p (p)}<img src={imageUrl(p)} alt="" />{/each}</div>
 </div>

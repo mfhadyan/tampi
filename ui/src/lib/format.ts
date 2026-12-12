@@ -1,5 +1,7 @@
-// Seconds per image, from docs/benchmarks.md (W1, B1326).
-const RATE = { fast: 0.08, background: 0.14 } as const
+import type { Mode } from './api'
+
+// Seconds per image on W1, Blast's 1,326 photos of about 1 MP (docs/benchmarks.md, Light mode).
+const RATE: Record<Mode, number> = { fast: 0.04, light: 0.041, background: 0.087 }
 
 export const count = (n: number) => n.toLocaleString('en-US')
 export const pct = (cosine: number) => `${(cosine * 100).toFixed(1)}%`
@@ -7,7 +9,7 @@ export const files = (n: number) => `${count(n)} ${n === 1 ? 'file' : 'files'}`
 
 const mins = (seconds: number) => Math.ceil(seconds / 60)
 
-export function estimate(images: number, mode: 'fast' | 'background') {
+export function estimate(images: number, mode: Mode) {
   const s = images * RATE[mode]
   return s < 60 ? 'under 1 min' : `about ${mins(s)} min`
 }

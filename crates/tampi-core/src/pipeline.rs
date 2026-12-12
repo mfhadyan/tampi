@@ -24,6 +24,8 @@ use crate::{Error, Result};
 pub enum Mode {
     #[default]
     Fast,
+    /// Half the cores: about half the peak memory for up to 13% more time (docs/benchmarks.md).
+    Light,
     Background,
 }
 
@@ -36,6 +38,7 @@ impl Mode {
     pub fn worker_threads(self) -> usize {
         match self {
             Mode::Fast => logical_cores(),
+            Mode::Light => (logical_cores() / 2).max(1),
             Mode::Background => 1,
         }
     }
@@ -44,13 +47,14 @@ impl Mode {
     pub fn intra_threads(self) -> usize {
         match self {
             Mode::Fast => logical_cores(),
+            Mode::Light => (logical_cores() / 2).max(1),
             Mode::Background => 1,
         }
     }
 
     pub fn batch_size(self) -> usize {
         match self {
-            Mode::Fast => 8,
+            Mode::Fast | Mode::Light => 8,
             Mode::Background => 1,
         }
     }
@@ -648,7 +652,7 @@ mod tests {
         write_png(d.path(), "a/three_copy.png", &img_c());
         write_png(d.path(), "b/four.png", &img_a());
         let expected = vec![vec!["a/one.png", "a/one_copy.png"], vec!["a/three.png", "a/three_copy.png"]];
-        for mode in [Mode::Fast, Mode::Background] {
+        for mode in [Mode::Fast, Mode::Light, Mode::Background] {
             let r = run_grid(&RunConfig { mode, ..cfg(d.path()) }).unwrap();
             assert_eq!(groups_as_paths(&r), expected, "{mode:?}");
             assert_eq!(r.settings.mode, mode);
@@ -818,6 +822,11 @@ mod tests {
         );
         let n = std::thread::available_parallelism().unwrap().get();
         assert_eq!((Mode::Fast.worker_threads(), Mode::Fast.intra_threads(), Mode::Fast.batch_size()), (n, n, 8));
+        let half = (n / 2).max(1);
+        assert_eq!(
+            (Mode::Light.worker_threads(), Mode::Light.intra_threads(), Mode::Light.batch_size()),
+            (half, half, 8)
+        );
     }
 
     fn extract_grid(c: &RunConfig) -> Extracted {

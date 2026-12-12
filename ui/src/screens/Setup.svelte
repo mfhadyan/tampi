@@ -74,8 +74,8 @@
       </select>
     </div>
     <div class="field">
-      <span class="lab">Mode<Info label="About mode" text="Fast uses every core. Background uses one, so the computer stays quick while it scans." /></span>
-      <Segmented legend="Mode" name="mode" bind:value={settings.mode} width="var(--ctl)" options={[{ value: 'fast', label: 'Fast' }, { value: 'background', label: 'Background' }]} />
+      <span class="lab">Mode<Info label="About mode" text="Fast uses every core. Light uses half and about half the memory, so a photo editor can stay open; it can take up to 13% longer. Background uses one, so the computer stays quick while it scans." /></span>
+      <Segmented legend="Mode" name="mode" bind:value={settings.mode} width="var(--ctl)" options={[{ value: 'fast', label: 'Fast' }, { value: 'light', label: 'Light' }, { value: 'background', label: 'Background' }]} />
     </div>
     <div class="field">
       <span class="lab">Move to<Info label="About move to" text="Duplicates are moved here, never deleted. It sits next to the dataset so training code doesn't see it. Undo puts them back." /></span>
