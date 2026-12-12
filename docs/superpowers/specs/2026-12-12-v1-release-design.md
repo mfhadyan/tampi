@@ -140,7 +140,7 @@ All of these run on a draft built from the real tag workflow (a dry-run tag such
    - Uninstall any dev build.
    - Install the NSIS build.
    - Move the workspace `models/` folder aside and unset `TAMPI_MODEL`.
-   - Turn the network off (with the owner's OK when the step comes).
+   - Watch the app's network connections during the scan and expect none. Turning the network off would also cut Claude's own session, so the Wi-Fi-off check happens on the owner's Mac.
    - Scan a small folder to Review, Move, then Undo.
    - Do the four manual checks in the installed app. Claude drives the screen and the Explorer drag.
 3. **macOS, owner on the M1:**
