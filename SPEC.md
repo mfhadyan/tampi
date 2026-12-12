@@ -87,9 +87,10 @@ tampi/
 - Always ignore `_duplicates/` and `.tampi/`.
 
 ### 6.2 Cache
-- Location: `<root>/.tampi/cache.db` (travels with the dataset).
-- Key: relative path + file size + mtime + model ID. If any changes, re-encode that file only.
-- Stored per image: dHash (u64), embedding (384 × f32, L2-normalized), width, height, sharpness, timestamp, file size.
+- Location: never inside a dataset. The app uses `cache.db` in its local app data folder; `tampi-bench run --cache <FILE>` takes any path outside the dataset root. See docs/superpowers/specs/2026-12-11-scan-speed-design.md.
+- Key: absolute path. A row is a hit only if file size, mtime (ns) and the features ID (`<model ID>+features-v<N>`) also match; otherwise that file alone is re-read and the row replaced.
+- Stored per image: width, height, sharpness, dHash (u64), timestamp and its source, embedding (384 × f32, L2-normalized). Skipped files are not stored.
+- A damaged or older-schema file is replaced; a cache that cannot be opened or written never stops a scan. Rows for files gone from the scanned root are pruned after each scan.
 - Thumbnails (256 px longest side, JPEG) in `<root>/.tampi/thumbs/`, generated lazily for review.
 
 ### 6.3 Encode (one decode per image)
@@ -129,7 +130,7 @@ Final tiebreak: filename sort order. User can override per group.
 - Every action writes `<root>/.tampi/log-<YYYYMMDD-HHMMSS>.csv` with: `original_path, new_path, method, group_id, keeper_path, similarity, rule`.
 - **Undo last action** for Move (moves files back using the log). For Trash, show: "Restore from Recycle Bin/Trash" (cross-platform programmatic restore is not reliable).
 - **Clean without review**: applies all suggestions directly. Same Move/Trash + log + undo; still never hard-deletes.
-- Invalidate cache entries for moved files.
+- Cache rows of moved files are pruned on the next scan (see docs/superpowers/specs/2026-12-11-scan-speed-design.md).
 
 ## 7. Performance modes
 

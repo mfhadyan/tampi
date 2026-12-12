@@ -76,6 +76,7 @@ pub async fn start_scan(
     config: ScanConfig,
     on_progress: Channel<ScanProgress>,
 ) -> CmdResult<ScanSummary> {
+    let cache = app.path().app_local_data_dir().ok().map(|d| d.join("cache.db"));
     blocking(app, move |s| {
         let _guard = s.begin_scan()?;
         let root =
@@ -87,6 +88,7 @@ pub async fn start_scan(
             thresholds: Sensitivity::default().thresholds(),
             cross_class: false,
             mode: config.mode,
+            cache,
         };
         let report_progress = |p: tampi_core::pipeline::Progress| {
             let last = p.last.map(|rel| join_rel(&root, &rel).to_string_lossy().into_owned());

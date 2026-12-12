@@ -74,6 +74,7 @@ fn synth_report(thresholds: Thresholds) -> Option<(RunReport, usize)> {
         thresholds,
         cross_class: false,
         mode,
+        cache: None,
     };
     let r = tampi_core::pipeline::run(&cfg, &mut enc, &|_| {}, &AtomicBool::default()).unwrap();
     assert!(r.skipped.is_empty(), "{:?}", r.skipped);

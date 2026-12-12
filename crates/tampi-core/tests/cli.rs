@@ -50,6 +50,25 @@ fn run_refuses_out_inside_the_dataset_root() {
 }
 
 #[test]
+fn run_refuses_cache_inside_the_dataset_root() {
+    let d = tempfile::tempdir().unwrap();
+    common::write_scene_png(&d.path().join("a/x.png"), false);
+    let target = d.path().join("cache.db");
+    let out = std::process::Command::new(env!("CARGO_BIN_EXE_tampi-bench"))
+        .arg("run")
+        .arg(d.path())
+        .args(["--model", "no-such-model.onnx"])
+        .arg("--cache")
+        .arg(&target)
+        .output()
+        .unwrap();
+    assert_eq!(out.status.code(), Some(1));
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(stderr.contains("inside the dataset root"), "{stderr}");
+    assert!(!target.exists());
+}
+
+#[test]
 fn run_writes_report_json() {
     let Some(model) = common::model_path() else { return };
     let d = tempfile::tempdir().unwrap();
