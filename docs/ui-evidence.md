@@ -438,4 +438,4 @@ WebView2 (real app, `npm run tauri dev` with the debug port open, via `scripts/w
 
 The dialog opened from the Licenses button, Esc closed it, and focus returned to the Licenses button. The debug port was closed and the app stopped afterwards.
 
-Chromium (Vite dev page in the Claude browser pane, `?screen=home&state=licenses`, `tampiEvidence()`; light and dark at 1440x900 and 1024x700): all four runs `ok: true` with the dialog open (nowrap 6, sizes 7, contrast-text 16, contrast-edges 2, motion 1, layout 1).
+Chromium (Vite dev page in the Claude browser pane, `?screen=home&state=licenses`, `tampiEvidence()`; light and dark at 1440x900 and 1024x700): all four runs `ok: true` with the dialog open (nowrap 6, sizes 7, contrast-text 16, contrast-edges 2, motion 1, layout 1). Opened from the Licenses button, Esc and the Close button each closed it and returned focus to the Licenses button.
