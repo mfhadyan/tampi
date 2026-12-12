@@ -9,10 +9,10 @@ Finish Tampi v1 as SPEC describes it and publish it. That means a public reposit
 
 ## Goals
 
-1. A version tag makes GitHub Actions build three installers: Windows x64 (NSIS `.exe`), macOS arm64 (DMG) and macOS x64 (DMG). Each carries the model and its license. The installed app scans with no setup and no network.
+1. A version tag makes GitHub Actions build two installers: Windows x64 (NSIS `.exe`) and macOS on Apple chips (arm64 DMG). Each carries the model and its license. The installed app scans with no setup and no network.
 2. The installers land on a **draft** GitHub release. The owner publishes it.
 3. The four manual checks in `docs/app.md` pass on Windows (done by Claude on the installed build) and on macOS (done by the owner during the Mac run).
-4. The Mac run is done: the WKWebView column of `docs/ui-evidence.md` is filled in, and the installed DMGs run on the owner's M1 (the x64 DMG under Rosetta).
+4. The Mac run is done: the WKWebView column of `docs/ui-evidence.md` is filled in, and the installed DMG runs on the owner's M1.
 5. `README.md` exists. It covers what Tampi does, install, use, how well it works, how it works, build from source, licenses and credits.
 6. The repository goes public after the owner's three yeses (see "Going public").
 
@@ -20,6 +20,7 @@ Finish Tampi v1 as SPEC describes it and publish it. That means a public reposit
 
 - Code signing and notarization. SPEC §14 rules them out for v1; the README documents the "open anyway" steps.
 - The Review redesign (burst group view, review rhythm) and the photographer app. Both are parked; README screenshots show today's screens.
+- Intel Macs (owner, 2026-12-12). SPEC M5 lists an x64 DMG; v1 ships arm64 only. Intel Mac users can build from source.
 - Linux builds, Windows ARM64, auto-update, MSI. NSIS only, because it installs per user without admin rights (Claude's call).
 
 ## Anti-goals
@@ -114,7 +115,8 @@ Finish Tampi v1 as SPEC describes it and publish it. That means a public reposit
 ### The release workflow
 
 - New file `.github/workflows/release.yml`. It runs on a push of tags `v*`, plus a manual run for a dry run.
-- **Jobs:** Windows x64 NSIS, macOS arm64 DMG, macOS x64 DMG.
+- **Jobs:** Windows x64 NSIS and macOS arm64 DMG.
+- **Permissions:** the workflow has `contents: write` and nothing else. It runs only on tags, which only people with write access can push, and it never sees `HF_TOKEN`.
 - **Steps for each job:**
   1. Download the model release and verify the SHA-256.
   2. Build the UI and the app with bundling on.
@@ -123,18 +125,17 @@ Finish Tampi v1 as SPEC describes it and publish it. That means a public reposit
   - the installers;
   - the "open anyway" steps;
   - the license line;
-  - the known gaps: Goals 2 and 5 missed on camera photos, §9.1 ignored, the 4 GB machine untested.
+  - the known gaps: Goals 2 and 5 missed on camera photos, §9.1 ignored, the 4 GB machine untested, no Intel Mac installer.
 - macOS builds are ad-hoc signed (`bundle.macOS.signingIdentity: "-"`, Claude's call) so the arm64 app starts. CI checks the signature with `codesign --verify --deep --strict`, and the owner's Mac run confirms that the app opens.
 - **Builder's call:**
   - `tauri-action` or plain steps;
-  - how the x64 DMG is produced (Intel runner or cross-compile), as long as ONNX Runtime links for that target.
 - SPEC §13's no-delete check already exists: `crates/tampi-core/tests/no_hard_delete.rs`, run by CI's `cargo test`. No new step.
 
 ### Checking the release (done when)
 
 All of these run on a draft built from the real tag workflow (a dry-run tag such as `v1.0.0-rc.1` first):
 
-1. **The workflow:** three installers attach to the draft, and the model hash check passes.
+1. **The workflow:** two installers attach to the draft, and the model hash check passes.
 2. **Windows, on this laptop:**
    - Uninstall any dev build.
    - Install the NSIS build.
@@ -144,7 +145,6 @@ All of these run on a draft built from the real tag workflow (a dry-run tag such
    - Do the four manual checks in the installed app. Claude drives the screen and the Explorer drag.
 3. **macOS, owner on the M1:**
    - Install the arm64 DMG, open it with Open Anyway, and scan offline.
-   - Do the same with the x64 DMG under Rosetta.
    - Then do the debug-build evidence run from `docs/app.md`, including the four manual checks with Finder.
    - Before that run, `docs/app.md`'s Mac section is fixed: it should check out `main` (the `m2-ui` branch is deleted) and download the model from the model release instead of exporting the old 224 px one.
 4. **SPEC §13 status** is written down in the README and the release notes:
@@ -194,7 +194,6 @@ Then the repository becomes public (the owner, or Claude with `gh` after the own
 
 - The Tauri resource mechanism.
 - `tauri-action` or plain steps.
-- How the x64 macOS DMG is built.
 - Where the hash lives.
 - The Licenses dialog's layout, within the existing design system.
 - How the README animation is recorded.
