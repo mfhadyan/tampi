@@ -73,7 +73,7 @@ The WKWebView column of `docs/ui-evidence.md` is filled from a run on a Mac. The
 ### What you need
 
 - A Mac with an Apple chip and macOS 12 or later.
-- Rust, Node 24, and `gh` signed in.
+- Rust, Node 24, the Xcode command line tools (`xcode-select --install`), and `gh` signed in.
 - The model. It is a pre-release asset on GitHub, so there is nothing to export.
 
 ### Dev build
@@ -84,7 +84,7 @@ git checkout main
 git pull
 npm ci
 mkdir -p models
-gh release download model-dinov3-vits16-cls-160-v1 -p dinov3-vits16.onnx -D models
+gh release download model-dinov3-vits16-cls-160-v1 -p dinov3-vits16.onnx -D models --clobber
 npm run tauri dev
 ```
 
@@ -111,12 +111,13 @@ Quit the dev build when you are done.
 
 This checks the DMG the way a user gets it. The installer is a draft release on GitHub, so open it from the Releases page while signed in. Do not copy the model into the app: it is inside.
 
-1. **Download.** From the draft release for the rc tag, download `Tampi_1.0.0_aarch64.dmg`.
-2. **Launch from the DMG window first.** Open the DMG and double-click Tampi in its window. This checks App Translocation: macOS runs the app from a temporary place, and the model must still be found. Home should open with no model warning. Quit it. Then drag Tampi to Applications, eject the DMG, and launch Tampi from Applications (or the Dock). Home should open with no model warning again.
-3. **Open Anyway.** The app is ad hoc signed and not notarized, so macOS blocks it the first time. Open System Settings → Privacy & Security, scroll down, and click Open Anyway next to Tampi. Confirm with Open. Note what the block looked like and whether the steps matched what the release notes say. If the block already happened in step 2, do this step there.
-4. **Wi-Fi off.** Turn Wi-Fi off, and unplug Ethernet if you use it. The app must work with no network.
-5. **Scan a small folder, then Move, then Undo.** Use a small dataset. Scan it, Move the duplicates, then Undo. The files should come back where they were.
-6. **The four manual checks** above, with Finder in place of Explorer.
+1. **Download.** Open the draft release for the rc tag in a browser and download `Tampi_1.0.0_aarch64.dmg` from there. Do not use `gh`: only a browser download gets the quarantine flag, and without it macOS never blocks the app, so step 3 would check nothing.
+2. **Launch from the DMG window.** Open the DMG and double-click Tampi in its window. This first launch will be blocked. Do step 3 now. Then double-click Tampi in the DMG window again. It runs from the mounted DMG, a read-only volume. Home should open with no model warning. Quit it.
+3. **Open Anyway.** The app is ad hoc signed and not notarized. The Open Anyway button appears in System Settings → Privacy & Security only after a blocked launch. Scroll down, click Open Anyway next to Tampi, then confirm with Open. macOS may ask for your Mac password or Touch ID. Note what the block looked like and whether it matched the release notes.
+4. **Copy to Applications.** Drag Tampi to Applications, eject the DMG, and launch Tampi from Applications (or the Dock). Home should open with no model warning. Note whether macOS blocked it again.
+5. **Wi-Fi off.** Turn Wi-Fi off, and unplug Ethernet if you use it. The app must work with no network.
+6. **Scan a small folder, then Move, then Undo.** Use a small dataset. Scan it, Move the duplicates, then Undo. The files should come back where they were.
+7. **The four manual checks** above, with Finder in place of Explorer.
 
 Turn Wi-Fi back on when you are done.
 
@@ -124,7 +125,7 @@ Turn Wi-Fi back on when you are done.
 
 - The whole `target/ui-evidence/` folder.
 - The console output of dev step 7, if you ran it.
-- One line per step: dev steps 2 to 6, and installed steps 1 to 6. Say what you saw, and anything that looked wrong.
+- One line per step: dev steps 2 to 6, and installed steps 1 to 7. Say what you saw, and anything that looked wrong.
 
 ## Evidence tools (debug builds only)
 
