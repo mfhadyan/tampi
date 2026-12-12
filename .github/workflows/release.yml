@@ -16,6 +16,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
       - name: Create draft release
         env:
@@ -46,9 +48,10 @@ jobs:
             conf: src-tauri/release/macos.conf.json
     env:
       CARGO_TERM_COLOR: always
-      GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
       - uses: dtolnay/rust-toolchain@stable
 
@@ -63,6 +66,8 @@ jobs:
         run: npm ci
 
       - name: Download model
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: gh release download model-dinov3-vits16-cls-160-v1 -p dinov3-vits16.onnx -D models
 
       - name: Check model hash
@@ -126,4 +131,6 @@ jobs:
           exit $status
 
       - name: Upload installer
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: gh release upload "$GITHUB_REF_NAME" "${{ steps.installer.outputs.path }}" --clobber
