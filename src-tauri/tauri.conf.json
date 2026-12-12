@@ -18,6 +18,8 @@
         "height": 720,
         "minWidth": 1024,
         "minHeight": 700,
+        "center": true,
+        "preventOverflow": true,
         "additionalBrowserArgs": "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --disable-background-networking --disable-component-update"
       }
     ],
