@@ -48,8 +48,20 @@ fn try_open(path: &Path) -> rusqlite::Result<Connection> {
          PRAGMA user_version = {SCHEMA_VERSION};"
     ))?;
     // A table left by something else with other columns fails here, not mid-scan.
-    conn.prepare(&format!("SELECT path, size, mtime_ns, features_id, {COLUMNS} FROM features LIMIT 0"))?;
+    conn.prepare(&format!("SELECT path, size, mtime_ns, features_id, {COLUMNS} FROM features LIMIT 0"))
+        .map_err(|_| rusqlite::Error::InvalidQuery)?;
     Ok(conn)
+}
+
+/// True only for real damage or a foreign schema. A lock, permission or I/O error is not:
+/// replacing the file then could empty a live database another process has open.
+fn is_damage(e: &rusqlite::Error) -> bool {
+    use rusqlite::ErrorCode::{DatabaseCorrupt, NotADatabase};
+    match e {
+        rusqlite::Error::SqliteFailure(f, _) => matches!(f.code, NotADatabase | DatabaseCorrupt),
+        rusqlite::Error::InvalidQuery => true,
+        _ => false,
+    }
 }
 
 fn key(entry: &ImageEntry) -> Option<(String, i64, i64)> {
@@ -66,7 +78,7 @@ impl FeatureCache {
         }
         let conn = match try_open(path) {
             Ok(c) => c,
-            Err(_) => {
+            Err(e) if is_damage(&e) => {
                 for suffix in ["", "-wal", "-shm"] {
                     let mut p = path.as_os_str().to_owned();
                     p.push(suffix);
@@ -78,6 +90,7 @@ impl FeatureCache {
                 }
                 try_open(path).map_err(cache_err)?
             }
+            Err(e) => return Err(cache_err(e)),
         };
         Ok(FeatureCache { conn, features_id: features_id.to_owned() })
     }
@@ -226,6 +239,24 @@ mod tests {
         assert!(c.get(&e).is_none());
         c.put(&[(&e, &f)]).unwrap();
         assert_eq!(c.get(&e), Some(f));
+    }
+
+    #[test]
+    fn locked_file_is_left_alone() {
+        let d = tempfile::tempdir().unwrap();
+        let (e, f) = (entry(&d.path().join("x.png")), feats(1.0));
+        open(d.path()).put(&[(&e, &f)]).unwrap();
+        let other = Connection::open(d.path().join("cache.db")).unwrap();
+        other.execute_batch("BEGIN EXCLUSIVE").unwrap();
+        other
+            .execute("INSERT INTO features VALUES ('held', 1, 1, 'm', 1, 1, 1.0, 1, 1, 0, zeroblob(1536))", [])
+            .unwrap();
+        // Waits out the 5 s busy timeout, then must give up without touching the file.
+        assert!(matches!(FeatureCache::open(&d.path().join("cache.db"), "m+features-v1"), Err(Error::Cache(_))));
+        other.execute_batch("COMMIT").unwrap();
+        let rows: i64 = other.query_row("SELECT count(*) FROM features", [], |r| r.get(0)).unwrap();
+        assert_eq!(rows, 2);
+        assert_eq!(open(d.path()).get(&e), Some(f));
     }
 
     #[test]
