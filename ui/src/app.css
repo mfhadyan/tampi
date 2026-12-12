@@ -162,3 +162,9 @@
 .kit .panel{height:150px;overflow:auto;border:1px solid var(--line);border-radius:var(--r);padding:12px 16px;background:var(--surface)}
 .kit .row2{display:flex;gap:10px;align-items:center}
 .foot .err{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+/* licenses dialog (reuses .confirm) */
+.licenses{width:min(640px,calc(100vw - 32px))}
+.licenses h3{font-size:14px;margin:0 0 6px}
+.licenses pre{margin:0 0 16px;max-height:30vh;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;font:12px/1.5 ui-monospace,Consolas,monospace;color:var(--muted);border:1px solid var(--edge);border-radius:var(--r);padding:10px 12px}
+.home .licenses-btn{margin-top:auto;align-self:flex-start}

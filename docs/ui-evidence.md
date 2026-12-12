@@ -53,6 +53,7 @@ One table per screen, filled in by Tasks 9, 10, 12 and 13 with the same nine che
 | Screen | Checks | Chromium | WebView2 | WKWebView |
 |---|---|---|---|---|
 | Home | all nine | Task 9 (below) | pass x4, 2 states (Task 14, below) | owner run pending |
+| Home, Licenses dialog (`?screen=home&state=licenses`) | all nine | controller run pending | pass x4 (v1 release Task 3, below) | owner run pending |
 | Setup | all nine | Task 9 (below) | pass x4 (Task 14, below) | owner run pending |
 | Scanning | all nine | Task 10 (below) | pass x4, 4 states (Task 14, below) | owner run pending |
 | Review | all nine, `.ph` >= 200px | Task 12 (below) | pass x4, 5 states; the scroll test fails at 1280x800 (Task 14, below); in pages: pass x4, 4 page states (Task 15, below) | owner run pending |
@@ -422,3 +423,17 @@ For the owner: each change below altered the approved mockup a little because a 
 | `?screen=review` | ok, 8 pass, 1 n/a | ok, 8 pass, 1 n/a |
 
 Close during a move: `tampiClose()` with a move running shows "Files are being moved or put back. The window can close when that finishes." and offers no Close anyway. With `?state=slowedit`, Keep both then `tampiClose()` at once: no dialog for the first 100 ms, then "Discard 1 change?" at 1,315 ms, after the edit landed.
+
+## Home, Licenses dialog (v1 release Task 3)
+
+WebView2 (real app, `npm run tauri dev` with the debug port open, via `scripts/webview2-cdp.mjs` `evidence()`; light and dark at 1440x900 and 1024x700). All four runs `ok: true`, on Home and with the dialog open.
+
+| Check | Home | Licenses dialog open |
+|---|---|---|
+| nowrap | 4 | 5 |
+| sizes | 4 | 6 |
+| contrast-text | 7 | 14 |
+| contrast-edges | 1 | 2 |
+| motion, layout | 1, 1 | 1, 1 |
+
+The dialog opened from the Licenses button, Esc closed it, and focus returned to the Licenses button. The debug port was closed and the app stopped afterwards.
