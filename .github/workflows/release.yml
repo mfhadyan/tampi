@@ -113,9 +113,17 @@ jobs:
           fi
           echo "path=$f" >> "$GITHUB_OUTPUT"
 
-      - name: Verify macOS app bundle
+      - name: Verify the app in the DMG
         if: runner.os == 'macOS'
-        run: codesign --verify --deep --strict target/release/bundle/macos/Tampi.app
+        run: |
+          # The bundler deletes bundle/macos/Tampi.app after packing the DMG, so verify the copy users get.
+          mnt=$(mktemp -d)
+          hdiutil attach -nobrowse -readonly -mountpoint "$mnt" "${{ steps.installer.outputs.path }}"
+          set +e
+          codesign --verify --deep --strict --verbose=2 "$mnt/Tampi.app"
+          status=$?
+          hdiutil detach "$mnt"
+          exit $status
 
       - name: Upload installer
         run: gh release upload "$GITHUB_REF_NAME" "${{ steps.installer.outputs.path }}" --clobber
