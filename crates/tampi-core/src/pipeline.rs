@@ -389,10 +389,7 @@ pub fn extract(
 
     // Decode + encode.
     let t_encode = Instant::now();
-    let mut cache = config
-        .cache
-        .as_deref()
-        .and_then(|p| FeatureCache::open(p, &features_id(encoder.model_id())).ok());
+    let mut cache = config.cache.as_deref().and_then(|p| FeatureCache::open(p, &features_id(encoder.model_id())).ok());
     let features =
         extract_features_cached(&scanned.images, encoder, config.mode, cache.as_mut(), on_progress, cancel, pause)?;
     if let Some(c) = cache.as_mut() {
