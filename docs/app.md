@@ -18,7 +18,7 @@ npm ci
 npm run tauri dev
 ```
 
-The first run compiles the Rust side, which takes a few minutes. After that the window opens in seconds. Installers come in a later milestone.
+The first run compiles the Rust side, which takes a few minutes. After that the window opens in seconds.
 
 For a real dataset, run `npm run tauri dev -- --release` instead. The plain command builds the Rust side without optimisation, and reads images about five times slower. On the 9,769-image rice dataset that is about 68 minutes, where Setup says about 14. The release build took 13.8 minutes. The first release build compiles for a few more minutes. It does not have the evidence shortcut below (Ctrl+Shift+E).
 
@@ -115,9 +115,14 @@ This checks the DMG the way a user gets it. The installer is a draft release on 
 2. **Launch from the DMG window.** Open the DMG and double-click Tampi in its window. This first launch will be blocked. Do step 3 now. Then double-click Tampi in the DMG window again. It runs from the mounted DMG, a read-only volume. Home should open with no model warning. Quit it.
 3. **Open Anyway.** The app is ad hoc signed and not notarized. The Open Anyway button appears in System Settings → Privacy & Security only after a blocked launch. Scroll down, click Open Anyway next to Tampi, then confirm with Open. macOS may ask for your Mac password or Touch ID. Note what the block looked like and whether it matched the release notes.
 4. **Copy to Applications.** Drag Tampi to Applications, eject the DMG, and launch Tampi from Applications (or the Dock). Home should open with no model warning. Note whether macOS blocked it again.
-5. **Wi-Fi off.** Turn Wi-Fi off, and unplug Ethernet if you use it. The app must work with no network.
-6. **Scan a small folder, then Move, then Undo.** Use a small dataset. Scan it, Move the duplicates, then Undo. The files should come back where they were.
-7. **The four manual checks** above, with Finder in place of Explorer.
+5. **Network watch.** With Wi-Fi still on, quit Safari, Mail and any other app that shows web pages. Start Tampi, then in Terminal run the command below for about three minutes, and start a scan while it runs. It prints the time every five seconds and any network connection held by Tampi or by WebKit's processes. Note every other line it prints. Stop it with Control-C.
+
+   ```
+   while true; do date +%T; lsof -nP +c 0 -i | grep -iE 'tampi|webkit'; sleep 5; done
+   ```
+6. **Wi-Fi off.** Turn Wi-Fi off, and unplug Ethernet if you use it. The app must work with no network.
+7. **Scan a small folder, then Move, then Undo.** Use a small dataset. Scan it, Move the duplicates, then Undo. The files should come back where they were.
+8. **The four manual checks** above, with Finder in place of Explorer.
 
 Turn Wi-Fi back on when you are done.
 
@@ -125,7 +130,7 @@ Turn Wi-Fi back on when you are done.
 
 - The whole `target/ui-evidence/` folder.
 - The console output of dev step 7, if you ran it.
-- One line per step: dev steps 2 to 6, and installed steps 1 to 7. Say what you saw, and anything that looked wrong.
+- One line per step: dev steps 2 to 6, and installed steps 1 to 8. Say what you saw, and anything that looked wrong.
 
 ## Evidence tools (debug builds only)
 

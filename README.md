@@ -10,8 +10,8 @@ Photos taken a second apart, re-saved copies and slightly cropped or brightened 
 
 Get the installer from the [Releases page](https://github.com/mfhadyan/tampi/releases).
 
-- Windows (64-bit): the `.exe` installer.
-- macOS (Apple chips): the `.dmg` file.
+- Windows (64-bit): the `.exe` installer. It needs Windows 10 or 11.
+- macOS (Apple chips): the `.dmg` file. It needs macOS 12 or later.
 - Intel Macs: there is no installer. Build from source.
 
 The model is bundled in both installers, so there is nothing else to download.
@@ -39,7 +39,7 @@ The installers are not signed, so both systems warn you the first time.
 
 ![Review, with one pair selected: the original is kept and its brightened copy is moved](docs/images/review.png)
 
-Tampi writes nothing inside your dataset folder. Moved files keep their class subfolder inside the duplicates folder, and the move log is in the duplicates folder, under `.tampi/`. Done's Undo only works until you leave that screen. To undo later, use the command line; see [docs/cleanup.md](docs/cleanup.md) and [docs/app.md](docs/app.md).
+Tampi writes nothing inside your dataset folder. Moved files keep their class subfolder inside the duplicates folder, and the move log is in the duplicates folder, under `.tampi/`. Done's Undo only works until you leave that screen. After you leave Done, you can move the files back by hand from the duplicates folder: they keep their class subfolders, and the CSV log under `.tampi/` lists each original path. With a source build, `tampi-bench undo` does it for you; see [docs/cleanup.md](docs/cleanup.md).
 
 ## How well it works
 
@@ -83,7 +83,7 @@ Compared with the version before the speed work, these folders scan 1.5 to 1.9 t
 - Met: every move writes a CSV log, and Undo restores the files.
 - Met: it works fully offline.
 - Met: it installs from installers built by CI.
-- Not met: grouping every synthetic variant with its source (section 9.1). That test is still ignored. Exact copies, JPEG q70 re-saves and brightness changes group with their source. Shifted, rotated and cropped copies often do not: at Loose, 34 of 176 fall out of their source's group, and at Balanced, 104 do.
+- Not met: grouping every synthetic variant with its source (section 9.1). That test is still ignored. Exact copies, JPEG q70 re-saves and brightness changes group with their source. Shifted, rotated and cropped copies often do not: at Loose, 73 of 176 fall out of their source's group, and at Balanced, 106 do.
 - Not met: the speed and memory goals for camera photos. Peak memory in Fast mode is 471 to 1,005 MB against a 400 MB goal (Light mode: 208 to 681 MB).
 - Not tested: a machine with 4 GB of RAM.
 
@@ -123,5 +123,5 @@ The code is under the MIT license ([LICENSE](LICENSE)). The bundled model is und
 ## Credits
 
 - [imagededup](https://github.com/idealo/imagededup) was the starting point, and Tampi's accuracy is compared with it in [docs/benchmarks.md](docs/benchmarks.md).
-- DINOv3, by Meta, is the model that turns each image into an embedding.
+- [DINOv3](https://github.com/facebookresearch/dinov3), by Meta, is the model that turns each image into an embedding.
 - RiceLeafDiseaseBD is the dataset the presets were calibrated and tested on. It is not included in this repository.

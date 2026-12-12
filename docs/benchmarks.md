@@ -249,6 +249,8 @@ duplicates and CNN's precision is 0.824.
 
 ### §9.1 at Loose
 
+2026-12-12: on the shipped model (DINOv3, 160 px) and presets, at Loose (0.940 / 4) 73 of 176 geometric variants fall out of their source's group (35 translate 5 %, 14 crop 8 %, 13 rotate +3°, 11 rotate −3°). At Balanced (0.955 / 4) every photometric variant pairs with its source, but 106 of 176 geometric variants fall out of their source's group (40 translate, 24 crop, 22 rotate −3°, 20 rotate +3°). The record below is from M1.
+
 The strict §9.1 test (`every_synthetic_variant_groups_with_its_source`) now
 runs at Loose (0.945 / 4), and still fails: 34 of 176 geometric variants fall
 out of their source's group.
