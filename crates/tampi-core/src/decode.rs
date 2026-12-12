@@ -190,8 +190,11 @@ fn decode_jpeg_scaled(bytes: &[u8]) -> Option<Decoded> {
         let mut img = DynamicImage::ImageRgb8(rgb);
         img.apply_orientation(orientation);
         let (width, height) = (u32::from(info.width), u32::from(info.height));
-        let (width, height) =
-            if matches!(orientation, Rotate90 | Rotate270 | Rotate90FlipH | Rotate270FlipH) { (height, width) } else { (width, height) };
+        let (width, height) = if matches!(orientation, Rotate90 | Rotate270 | Rotate90FlipH | Rotate270FlipH) {
+            (height, width)
+        } else {
+            (width, height)
+        };
         Some(shrink(img.into_rgb8(), width, height))
     }))
     .ok()
