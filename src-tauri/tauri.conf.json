@@ -15,9 +15,10 @@
         "label": "main",
         "title": "Tampi",
         "width": 1280,
-        "height": 800,
+        "height": 720,
         "minWidth": 1024,
-        "minHeight": 700
+        "minHeight": 700,
+        "additionalBrowserArgs": "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --disable-background-networking --disable-component-update"
       }
     ],
     "security": {
