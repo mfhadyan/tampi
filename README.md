@@ -26,7 +26,7 @@ The installers are not signed, so both systems warn you the first time.
 ## Using it
 
 1. **Home.** Open a dataset folder, or drop one on the window. Each subfolder is a class. Photos are compared only with photos in the same class. Folders you opened before are listed under Recent.
-2. **Setup.** Pick the classes, then three settings.
+2. **Setup.** Pick the classes, then four settings.
    - Sensitivity: Strict, Balanced or Loose. Balanced is the default.
    - Keep: which photo of a group stays. Highest resolution, sharpest, earliest or largest file.
    - Mode: Fast uses every core. Light uses half the cores and about half the peak memory, for up to 13% more time. Background uses one core.
@@ -37,7 +37,7 @@ The installers are not signed, so both systems warn you the first time.
 4. **Review.** Pairs to check come first, least similar first. For each pair you can keep both (K), swap which photo stays (S), or press Space to see the pair large. Changing the sensitivity regroups at once, without a new scan. Move N files moves everything marked Move.
 5. **Done.** Shows how many files moved and where. Scan again looks at what is left, and a second pass finds more. Open folder opens the duplicates folder. Undo puts the files back, after asking.
 
-![Review, with one pair viewed large](docs/images/review.png)
+![Review, with one pair selected: the original is kept and its brightened copy is moved](docs/images/review.png)
 
 Tampi writes nothing inside your dataset folder. Moved files keep their class subfolder inside the duplicates folder, and the move log is in the duplicates folder, under `.tampi/`. Done's Undo only works until you leave that screen. To undo later, use the command line; see [docs/cleanup.md](docs/cleanup.md) and [docs/app.md](docs/app.md).
 
@@ -63,7 +63,7 @@ Precision is the share of flagged pairs that are real duplicates. Recall is the 
 - The whole RiceLeafDiseaseBD dataset (9,769 photos): 506.5 s in Fast mode at Balanced, with a peak of 235 MB of memory.
 - Background mode on Blast took 115.2 s on average, with a peak of 145 MB.
 
-Camera photos are slower. These are Fast and Light mode on three folders of phone and camera JPEGs:
+Camera photos are slower. This table is the Fast against Light comparison run (mean of two warm runs, peak of three) on three folders of phone and camera JPEGs:
 
 | Folder | Fast | Light | Fast peak | Light peak |
 |---|---|---|---|---|
@@ -71,7 +71,7 @@ Camera photos are slower. These are Fast and Light mode on three folders of phon
 | `vision` (210 photos, 13 to 21 MP) | 15.8 s | 15.6 s | 446 MB | 208 MB |
 | `native24` (130 photos, 24 MP) | 20.0 s | 21.9 s | 1,135 MB | 681 MB |
 
-Compared with the version before the speed work, these folders scan 1.5 to 1.9 times faster. The aim was 4 times. Fast mode's memory on camera photos is above the 400 MB goal, and so is Light mode's on 24 MP photos.
+Compared with the version before the speed work, these folders scan 1.5 to 1.9 times faster. The aim was 4 times. The peak memory of Fast mode on camera photos is 471 to 1,005 MB against a 400 MB goal (Light mode: 208 to 681 MB). Those figures come from the before and after run; the Fast peaks in the table above are from the later comparison run, so they differ.
 
 ### Against SPEC.md section 13
 
@@ -83,8 +83,8 @@ Compared with the version before the speed work, these folders scan 1.5 to 1.9 t
 - Met: every move writes a CSV log, and Undo restores the files.
 - Met: it works fully offline.
 - Met: it installs from installers built by CI.
-- Not met: grouping every synthetic variant with its source (section 9.1). That test is still ignored. Shifted, rotated and cropped copies of a photo often fall out of their group at every preset.
-- Not met: the speed and memory goals for camera photos, as above.
+- Not met: grouping every synthetic variant with its source (section 9.1). That test is still ignored. Exact copies, JPEG q70 re-saves and brightness changes group with their source. Shifted, rotated and cropped copies often do not: at Loose, 34 of 176 fall out of their source's group, and at Balanced, 104 do.
+- Not met: the speed and memory goals for camera photos. Peak memory in Fast mode is 471 to 1,005 MB against a 400 MB goal (Light mode: 208 to 681 MB).
 - Not tested: a machine with 4 GB of RAM.
 
 ## How it works
@@ -99,7 +99,7 @@ The model and the matching run on your computer. The app does not use the networ
 
 ## Building from source
 
-You need Rust (stable, MSVC on Windows), Node 24 or later with npm, and on Windows the WebView2 runtime.
+You need Rust (stable) and Node 24 or later with npm. On Windows you also need the Visual Studio C++ build tools and the WebView2 runtime. On macOS you need the Xcode command line tools.
 
 The model is not in the repository. Download it from the model release:
 
@@ -118,7 +118,7 @@ Use `npm run tauri dev -- --release` for a real dataset. The plain command build
 
 ## Licenses
 
-The code is under the MIT license ([LICENSE](LICENSE)). The bundled model is under the DINOv3 License ([LICENSE-DINOv3](LICENSE-DINOv3)), which is not MIT. Both texts are in the app, under Licenses on the Home screen.
+The code is under the MIT license ([LICENSE](LICENSE)). The bundled model is under the DINOv3 License ([LICENSE-DINOv3](LICENSE-DINOv3)), which is not MIT. That license does not allow use for military or warfare purposes, nuclear industries or applications, espionage, or guns and illegal weapons. Both texts are in the app, under Licenses on the Home screen.
 
 ## Credits
 
