@@ -19,10 +19,10 @@ The workspace `models/` folder was renamed to `models.off/`, and `TAMPI_MODEL` w
 | Silent install (`/S`) | Exit 0. The install folder holds `tampi-app.exe` (37,015,552 B), `DirectML.dll` (18,527,776 B), `models/dinov3-vits16.onnx` (86,666,986 B), `models/LICENSE-DINOv3` (7,503 B) and `uninstall.exe`. A Tampi shortcut is in the Start menu. |
 | Start from the Start menu | Home opens with no missing-model line. |
 | Licenses | The dialog shows the MIT text and the DINOv3 License. |
-| 1. Folder picker | Open folder shows the Windows Select Folder dialog. Picking `D:\Documents\tampi-rc` opens Setup with Leaf smut, 724 images. |
+| 1. Folder picker | Open folder shows the Windows Select Folder dialog. Picking the test folder `tampi-rc` opens Setup with Leaf smut, 724 images. |
 | Scan (Balanced, Fast) | Review's header reads "64 groups · 192 to move · 47 stay". |
 | Move | "192 files moved", 532 images left; the disk agrees (532 in the dataset, 192 plus the plan and log in `tampi-rc_duplicates`). |
-| 3. Open folder on Done | Explorer opens `D:\Documents\tampi-rc_duplicates`. |
+| 3. Open folder on Done | Explorer opens `tampi-rc_duplicates` beside it. |
 | Undo | Asks "Put back 192 files?", then "192 files restored". The dataset has 724 files again, and its listing hash (`find . -type f \| sort \| xargs sha256sum \| sha256sum`) is `ec9ff44f…a11a65`, the same as before the scan. |
 | 4. Closing with edits | After one Swap, the close button asks "Discard 1 change?". Keep editing leaves the edit in place (193 to move). Closing again and choosing Discard closes the app. |
 | 2. Drag and drop | Not done here. Claude's screen control may only click in Explorer, not drag. The owner checks it. |
@@ -43,7 +43,7 @@ A local release build with that config, and no environment variable, was checked
 
 ### Second pass: v1.0.0-rc.3
 
-Installer: `Tampi_1.0.0_x64-setup.exe` from the v1.0.0-rc.3 draft, 97,494,459 bytes, SHA-256 `c4e31b5129c42a2229da69452afe0af41839d3c9625c075d709ca84c9b4d9b80`. This time it ran from an ordinary terminal, so it wrote to the real `C:\Users\Hadyan\AppData\Local\Tampi`: the same five files, a Start menu shortcut, and an uninstall entry "Tampi 1.0.0" under HKCU.
+Installer: `Tampi_1.0.0_x64-setup.exe` from the v1.0.0-rc.3 draft, 97,494,459 bytes, SHA-256 `c4e31b5129c42a2229da69452afe0af41839d3c9625c075d709ca84c9b4d9b80`. This time it ran from an ordinary terminal, so it wrote to the real `%LOCALAPPDATA%\Tampi`: the same five files, a Start menu shortcut, and an uninstall entry "Tampi 1.0.0" under HKCU.
 
 Started from the Start menu with `models/` still renamed and `TAMPI_MODEL` unset, Home opened with no missing-model line. A scan of `tampi-rc` again gave 64 groups and 192 to move, with the photos loaded. One of WebView2's processes carried `--disable-component-update`, so the flags from the config reach WebView2.
 
