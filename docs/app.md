@@ -101,7 +101,7 @@ Then:
 2. **Tab.** Turn on System Settings → Keyboard → Keyboard navigation first; without it, Tab skips buttons. Press Tab through Setup and through the top of Review. Every stop should show a clear ring, and each *i* opens its tip.
 3. **Tooltips, Esc and dialogs.** Hover each *i*, and move the pointer onto the tip: it stays open. Esc closes a tip and every dialog, the Licenses dialog included.
 4. **Review keys.** Up and down move the ring; K keeps both; S swaps; Space views large; Esc closes the large view.
-5. **Reduce motion.** Turn on System Settings → Accessibility → Display → Reduce motion. Nothing on any screen should animate.
+5. **Reduce motion.** Turn on System Settings → Accessibility → Motion → Reduce motion (on macOS 15 and earlier it is under Accessibility → Display). Nothing on any screen should animate.
 6. **The four manual checks** above, with Finder in place of Explorer.
 7. **Optional, the scroll test.** On a list of a few hundred pairs, open All pairs. Right-click, choose Inspect Element, and run `await tampiScrollTest()` in the console.
 
