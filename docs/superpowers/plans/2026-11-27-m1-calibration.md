@@ -91,7 +91,7 @@ The chosen presets live as constants in `tampi-core`. A test ties those constant
 | O2 | Task 5 | If Balanced cannot reach precision 0.95, decide whether to start the patch-token stage (§9.2). |
 | O3 | Task 7 | If the §9.1 strict test still fails at Loose, choose: keep it ignored, change the synthetic translate fill, or accept the gap. |
 
-Dataset: `D:\Documents\UAI\Projects\RiceLeafDiseaseBD A Field-Based Annotated Smartpho\RiceLeafDiseaseBD\Original images` (6 classes, 9,769 images, 1024×1024, no EXIF capture times). It is never committed, never written to, and only the pair images are copied out.
+Dataset: a local copy of `RiceLeafDiseaseBD\Original images` (6 classes, 9,769 images, 1024×1024, no EXIF capture times). It is never committed, never written to, and only the pair images are copied out.
 
 ## File Structure
 
