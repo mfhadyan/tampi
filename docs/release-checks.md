@@ -63,3 +63,44 @@ Installer: `Tampi_1.0.0_x64-setup.exe` from the v1.0.0-rc.5 draft, 97,483,495 by
 | Close | The window's close button closed the app, and its process exited. |
 | Network | 621 samples over 14.5 minutes, the scan included: no TCP connections and no UDP endpoints, from Tampi or any process under it. |
 | Uninstall (`uninstall.exe /S`) | Exit 0. The install folder, the Start menu shortcut and the HKCU uninstall entry are gone. As with Tauri's default uninstaller, the app's data stays: `recent.json` in `%APPDATA%\app.tampi.desktop`, and `cache.db` and the WebView2 folder in `%LOCALAPPDATA%\app.tampi.desktop`. The interactive uninstaller offers to delete them. |
+
+## macOS
+
+Machine: MacBook Air (M1, MacBookAir10,1, 7-core GPU), macOS 26.7.3 (25G342), WebKit 21624.5.1.11.3. The built-in Retina display is 2560x1600, scaled to look like 1680x1050 (backing scale 2); below the 31 pt menu bar the visible area is 1680x1019.
+
+### v1.0.0-rc.5
+
+DMG: `Tampi_1.0.0_aarch64.dmg` from the v1.0.0-rc.5 draft, downloaded in Firefox, 93,526,776 bytes, SHA-256 `11a2f27ec50a0b5a9d15a6695d883ef74846218ac4e0e09abcf7d4957f4bb481`, the same digest GitHub lists for the asset. The DMG and the copied app both carry the quarantine flag. The app is signed ad hoc, and `spctl --assess` rejects it as not notarized, as the release notes say.
+
+The dev build ran from `v1-release` at `43e5090` with the model from the `model-dinov3-vits16-cls-160-v1` release. The data was a 724-image class folder (Leaf smut) and copies of 360 or 120 of its images. The measured scans used fresh copies, so none came from the cache. Steps are those of `docs/app.md`, "The macOS check".
+
+| Step | Result |
+|---|---|
+| Dev 1. Evidence files | 52 files: 13 states (Kit included), light and dark, at 1280x689 and 1024x668 inside the window. `ok` in Scanning, Paused, the Cancel dialog, the Discard question, Done, the Undo question and After Undo. Fails in all four runs: `layout` on Home and Home with Licenses, `segments` on Setup, Review, LargeView and Kit. The numbers are in `docs/ui-evidence.md`. |
+| Dev 2. Tab | With Keyboard navigation on, all 14 stops of Setup and the first 13 of Review showed a clear ring. Each *i* opened its tip. |
+| Dev 3. Tooltips, Esc and dialogs | A hovered tip stays open while the pointer moves into it. Esc closed a tip, the Licenses dialog, the Cancel dialog, the Discard question and LargeView. |
+| Dev 4. Review keys | Up and Down move the ring, K keeps both, S swaps, Space opens LargeView with focus on Close, Esc closes it. |
+| Dev 5. Reduce motion | Pass. The switch is under Accessibility → Motion on macOS 26. With it on, a sampler found no transition and no animation over 215 samples on Home, Setup, Scanning, Review and LargeView. |
+| Dev 6. The four manual checks | All four pass: the folder picker opens Setup; a folder dragged from Finder highlights the drop zone and opens Setup; Open folder on Done opens Finder at the duplicates folder; after K, the close button asks "Discard 1 change?", Keep editing keeps the edit, and Discard closes the app. |
+| Dev 7. Scroll test | Not run (optional). |
+| 1. Download | By the owner, in Firefox, from the "Tampi 1.0.0-rc.5" draft. |
+| 2. Launch from the DMG window | By the owner, before this run. The first launch was blocked; after Open Anyway, Home showed no model warning (the owner's report, from memory). Whether that launch ran from the DMG window was not noted. |
+| 3. Open Anyway | By the owner. The block said, from memory, that the app was from an unknown developer, which matched the release notes. Open Anyway in Privacy & Security, confirmed with Touch ID. |
+| 4. Copy to Applications | The owner dragged Tampi to Applications. Launched from there, macOS did not block it again, and Home showed no model warning. The window opened centered: 1280x721 at x=200, y=181, wholly inside the 1680x1019 visible area. Setup's footer ("724 images · under 1 min" and Scan) and Review's "Move 192 files" were in view without resizing. |
+| 5. Network watch | No connection from Tampi or WebKit (below). |
+| 6. Wi-Fi off | By the owner: a scan of a fresh copy of the 724 images worked with Wi-Fi off and gave the same counts. The cache holds 724 rows for that copy. Wi-Fi is back on. |
+| 7. Scan, Move, Undo | Scan (Balanced, Fast) of a fresh 724-image copy took about 25 s: "64 groups · 192 to move · 47 stay", Look-alikes 150, All pairs 192, the same as on Windows. Move: "192 files moved", 532 images left; the disk agreed (532 in the dataset, 192 in the duplicates folder). Undo asked "Put back 192 files?", then "192 files restored". The folder's hash (`find . -type f -exec shasum {} + \| sort \| shasum`) was `234bdaed7aa1029208e899ab8a955ba8bfad12bd` over 724 files before the Move and the same after the Undo. Nothing new appeared in the dataset: no `.tampi` and no hidden file. |
+| 8. The four manual checks | All four pass in the installed app: the folder picker opens Setup with Leaf smut, 724 images; a folder dragged from Finder highlights the drop zone and opens Setup; Open folder on Done opens Finder at the duplicates folder; after one Keep both, the close button asks "Discard 1 change?", Keep editing keeps the edit (191 to move, 1 kept back), and Discard closes the app and its process exits. |
+
+Network. Safari, Mail and the other apps that show web pages were quit first; one WebKit GPU process belonging to another app stayed, and it held no socket. The `lsof` loop of `docs/app.md` ran from 12:14:16 to 12:17:33: 40 samples over 3 minutes 17 seconds. They covered Tampi's launch, the scan of 724 images, the Move, the Undo, a rescan from the cache, closing with Discard, and the app's exit. Every line it printed was a timestamp: no connection from Tampi or from any WebKit process.
+
+What went wrong:
+
+- **Home scrolls sideways with a long recent path.** In the dev build the Recent list held a folder with a long path, and the page was 1,456 px wide at both window sizes, in light and in dark. The path ran past the window's right edge instead of ending in an ellipsis. The Windows runs had short recent paths, so this was not seen there.
+- **Segmented controls are not equal width in WKWebView.** Setup's Mode group and Kit's Speed group measure 78.8 / 78.8 / 96.5 px (Background is wider). On Review the Sensitivity group measures 79.8 / 82.4 / 79.8 px with Balanced checked; its checked label is bold. With Strict checked it passes. The same checks pass in Chromium and WebView2. The app's font stack starts with Segoe UI, which a Mac does not have, so WKWebView uses the system font; the cause was not looked into further.
+- **The focus ring shows on dialogs opened by a click.** In WKWebView the safe button (Keep scanning, Keep editing, Cancel on the Undo question) shows its ring at once. WebView2 shows it only after the first key. No check fails on this.
+- **`docs/app.md` puts Reduce motion under Accessibility → Display.** On macOS 26 it is under Accessibility → Motion.
+- **Claude's screen control cannot drive the bare dev binary.** The dev build was run from a scratch `.app` bundle around `target/debug/tampi-app`. Its first scan made macOS ask for access to the Downloads folder; the owner allowed it.
+- **The evidence file name carries no state.** Scanning, Paused and the Cancel dialog all write `scanning-*`, so each pair of files had to be moved into a folder per state before the next press.
+
+The settings changed for this run (Appearance, Keyboard navigation, Reduce motion) were set back afterward: Appearance Dark, Keyboard navigation off, Reduce motion off.
