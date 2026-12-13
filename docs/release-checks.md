@@ -1,0 +1,106 @@
+# Release checks
+
+These are the checks run on the installers that GitHub Actions built for v1.0.0, before the release was published. The plan for them is Task 6 and Task 7 of `docs/superpowers/plans/2026-12-12-v1-release.md`.
+
+## Windows
+
+Machine: Windows 10 Home 22H2, Intel i7-6700HQ, a 1920x1080 screen at 125% scaling (1536x824 px work area). WebView2 runtime 158.0.4370.61.
+
+### First pass: v1.0.0-rc.1
+
+Installer: `Tampi_1.0.0_x64-setup.exe` from the v1.0.0-rc.1 draft, 97,488,451 bytes, SHA-256 `63371924c4ff204d3c824c0c0b5d0d3674fe9d75393ef06c4e6fcaeabfd7d92a`. rc.1 and rc.2 differ only in docs and in the macOS verify step, so the Windows build is the same code.
+
+The installer ran from Claude's shell. That shell is a packaged app, so Windows redirected its writes to `%LOCALAPPDATA%` and `%APPDATA%` into the package's own folder. What the installer wrote is the same; only the location differs. The second pass installs from an ordinary terminal.
+
+The workspace `models/` folder was renamed to `models.off/`, and `TAMPI_MODEL` was unset, so the app could only find the model it ships with.
+
+| Check | Result |
+|---|---|
+| Silent install (`/S`) | Exit 0. The install folder holds `tampi-app.exe` (37,015,552 B), `DirectML.dll` (18,527,776 B), `models/dinov3-vits16.onnx` (86,666,986 B), `models/LICENSE-DINOv3` (7,503 B) and `uninstall.exe`. A Tampi shortcut is in the Start menu. |
+| Start from the Start menu | Home opens with no missing-model line. |
+| Licenses | The dialog shows the MIT text and the DINOv3 License. |
+| 1. Folder picker | Open folder shows the Windows Select Folder dialog. Picking `D:\Documents\tampi-rc` opens Setup with Leaf smut, 724 images. |
+| Scan (Balanced, Fast) | Review's header reads "64 groups · 192 to move · 47 stay". |
+| Move | "192 files moved", 532 images left; the disk agrees (532 in the dataset, 192 plus the plan and log in `tampi-rc_duplicates`). |
+| 3. Open folder on Done | Explorer opens `D:\Documents\tampi-rc_duplicates`. |
+| Undo | Asks "Put back 192 files?", then "192 files restored". The dataset has 724 files again, and its listing hash (`find . -type f \| sort \| xargs sha256sum \| sha256sum`) is `ec9ff44f…a11a65`, the same as before the scan. |
+| 4. Closing with edits | After one Swap, the close button asks "Discard 1 change?". Keep editing leaves the edit in place (193 to move). Closing again and choosing Discard closes the app. |
+| 2. Drag and drop | Not done here. Claude's screen control may only click in Explorer, not drag. The owner checks it. |
+
+Network. A script sampled every second the TCP connections and UDP endpoints of `tampi-app.exe` and every process under it, from launch to exit (1,043 samples over 25 minutes).
+
+- `tampi-app.exe` itself opened none.
+- There were none during the two scans, the Move or the Undo.
+- But WebView2's network process, a child of Tampi, connected to `edge.microsoft.com` (150.171.27.11:443) about a minute after launch and stayed connected for two minutes. A second launch did the same: UDP endpoints at 66 seconds, then TCP to 150.171.28.11:443, the same host, until the app closed.
+
+That breaks the README's "The app does not use the network". A third launch, with WebView2's background networking and component updates turned off through `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS`, showed no connections or endpoints at all.
+
+Window. Windows opened the 1280x800 window at y=26 with an outer height of 838 px, so its bottom edge was at 864, below the top of the taskbar at 824. The footer with Back, Scan and Move N files was hidden under the taskbar until the window was maximized.
+
+Both are fixed in `src-tauri/tauri.conf.json`: the window opens 720 px tall, and the window passes WebView2 `--disable-background-networking --disable-component-update` along with Tauri's own default flags.
+
+A local release build with that config, and no environment variable, was checked before tagging rc.3. Its window opened at y=51 with its bottom at 809, so the Setup footer and Review's Move button were in view. A scan gave the same 64 groups and 192 files to move, and the photos loaded. Over 3.5 minutes the network script logged no connection that left the machine. The only rows were loopback connections to the Vite dev server, because a plain `cargo build` loads the UI from the dev URL.
+
+### Second pass: v1.0.0-rc.3
+
+Installer: `Tampi_1.0.0_x64-setup.exe` from the v1.0.0-rc.3 draft, 97,494,459 bytes, SHA-256 `c4e31b5129c42a2229da69452afe0af41839d3c9625c075d709ca84c9b4d9b80`. This time it ran from an ordinary terminal, so it wrote to the real `C:\Users\Hadyan\AppData\Local\Tampi`: the same five files, a Start menu shortcut, and an uninstall entry "Tampi 1.0.0" under HKCU.
+
+Started from the Start menu with `models/` still renamed and `TAMPI_MODEL` unset, Home opened with no missing-model line. A scan of `tampi-rc` again gave 64 groups and 192 to move, with the photos loaded. One of WebView2's processes carried `--disable-component-update`, so the flags from the config reach WebView2.
+
+Network: 133 samples over 3 minutes 21 seconds, a scan included. No TCP connections and no UDP endpoints, from Tampi or any process under it.
+
+Window: this launch opened at y=106, with its bottom at 864, and the Setup footer was under the taskbar again. Windows moves each new window's default position further down the screen (y=26, then 51, and so on), so a fixed height cannot guarantee a fit. The window now opens centered in the screen's work area, and Tauri shrinks it if it would not fit (`"center": true` and `"preventOverflow": true`). Four launches of a local release build with that config all opened at y=37 with their bottom at 795.
+
+### Third pass: v1.0.0-rc.5
+
+Installer: `Tampi_1.0.0_x64-setup.exe` from the v1.0.0-rc.5 draft, 97,483,495 bytes, SHA-256 `4dec4f94a5dec86cfd74495503fc9585e71d3b7b0ba923657893958d2dd16476`. It installed silently over rc.3 from an ordinary terminal, and Tampi was started from its Start menu shortcut. The real AppData had no Tampi data yet, so this was a first run: Recent was empty and nothing was cached.
+
+| Check | Result |
+|---|---|
+| Window | Opened at y=37 with its bottom at 795, inside the 824 px work area. Setup's footer (Back, "724 images · under 1 min", Scan) and Review's "Move 192 files" were in view without maximizing. |
+| Folder picker | Opening `tampi-rc` through the Select Folder dialog led to Setup with Leaf smut, 724 images. |
+| Scan (Balanced, Fast) | About a minute with an empty cache. Review read "64 groups · 192 to move · 47 stay", with the photos loaded. |
+| Close | The window's close button closed the app, and its process exited. |
+| Network | 621 samples over 14.5 minutes, the scan included: no TCP connections and no UDP endpoints, from Tampi or any process under it. |
+| Uninstall (`uninstall.exe /S`) | Exit 0. The install folder, the Start menu shortcut and the HKCU uninstall entry are gone. As with Tauri's default uninstaller, the app's data stays: `recent.json` in `%APPDATA%\app.tampi.desktop`, and `cache.db` and the WebView2 folder in `%LOCALAPPDATA%\app.tampi.desktop`. The interactive uninstaller offers to delete them. |
+
+## macOS
+
+Machine: MacBook Air (M1, MacBookAir10,1, 7-core GPU), macOS 26.7.3 (25G342), WebKit 21624.5.1.11.3. The built-in Retina display is 2560x1600, scaled to look like 1680x1050 (backing scale 2); below the 31 pt menu bar the visible area is 1680x1019.
+
+### v1.0.0-rc.5
+
+DMG: `Tampi_1.0.0_aarch64.dmg` from the v1.0.0-rc.5 draft, downloaded in Firefox, 93,526,776 bytes, SHA-256 `11a2f27ec50a0b5a9d15a6695d883ef74846218ac4e0e09abcf7d4957f4bb481`, the same digest GitHub lists for the asset. The DMG and the copied app both carry the quarantine flag. The app is signed ad hoc, and `spctl --assess` rejects it as not notarized, as the release notes say.
+
+The dev build ran from `v1-release` at `43e5090` with the model from the `model-dinov3-vits16-cls-160-v1` release. The data was a 724-image class folder (Leaf smut) and copies of 360 or 120 of its images. The measured scans used fresh copies, so none came from the cache. Steps are those of `docs/app.md`, "The macOS check".
+
+| Step | Result |
+|---|---|
+| Dev 1. Evidence files | 52 files: 13 states (Kit included), light and dark, at 1280x689 and 1024x668 inside the window. `ok` in Scanning, Paused, the Cancel dialog, the Discard question, Done, the Undo question and After Undo. Fails in all four runs: `layout` on Home and Home with Licenses, `segments` on Setup, Review, LargeView and Kit. The numbers are in `docs/ui-evidence.md`. |
+| Dev 2. Tab | With Keyboard navigation on, all 14 stops of Setup and the first 13 of Review showed a clear ring. Each *i* opened its tip. |
+| Dev 3. Tooltips, Esc and dialogs | A hovered tip stays open while the pointer moves into it. Esc closed a tip, the Licenses dialog, the Cancel dialog, the Discard question and LargeView. |
+| Dev 4. Review keys | Up and Down move the ring, K keeps both, S swaps, Space opens LargeView with focus on Close, Esc closes it. |
+| Dev 5. Reduce motion | Pass. The switch is under Accessibility → Motion on macOS 26. With it on, a sampler found no transition and no animation over 215 samples on Home, Setup, Scanning, Review and LargeView. |
+| Dev 6. The four manual checks | All four pass: the folder picker opens Setup; a folder dragged from Finder highlights the drop zone and opens Setup; Open folder on Done opens Finder at the duplicates folder; after K, the close button asks "Discard 1 change?", Keep editing keeps the edit, and Discard closes the app. |
+| Dev 7. Scroll test | Not run (optional). |
+| 1. Download | By the owner, in Firefox, from the "Tampi 1.0.0-rc.5" draft. |
+| 2. Launch from the DMG window | By the owner, before this run. The first launch was blocked; after Open Anyway, Home showed no model warning (the owner's report, from memory). Whether that launch ran from the DMG window was not noted. |
+| 3. Open Anyway | By the owner. The block said, from memory, that the app was from an unknown developer, which matched the release notes. Open Anyway in Privacy & Security, confirmed with Touch ID. |
+| 4. Copy to Applications | The owner dragged Tampi to Applications. Launched from there, macOS did not block it again, and Home showed no model warning. The window opened centered: 1280x721 at x=200, y=181, wholly inside the 1680x1019 visible area. Setup's footer ("724 images · under 1 min" and Scan) and Review's "Move 192 files" were in view without resizing. |
+| 5. Network watch | No connection from Tampi or WebKit (below). |
+| 6. Wi-Fi off | By the owner: a scan of a fresh copy of the 724 images worked with Wi-Fi off and gave the same counts. The cache holds 724 rows for that copy. Wi-Fi is back on. |
+| 7. Scan, Move, Undo | Scan (Balanced, Fast) of a fresh 724-image copy took about 25 s: "64 groups · 192 to move · 47 stay", Look-alikes 150, All pairs 192, the same as on Windows. Move: "192 files moved", 532 images left; the disk agreed (532 in the dataset, 192 in the duplicates folder). Undo asked "Put back 192 files?", then "192 files restored". The folder's hash (`find . -type f -exec shasum {} + \| sort \| shasum`) was `234bdaed7aa1029208e899ab8a955ba8bfad12bd` over 724 files before the Move and the same after the Undo. Nothing new appeared in the dataset: no `.tampi` and no hidden file. |
+| 8. The four manual checks | All four pass in the installed app: the folder picker opens Setup with Leaf smut, 724 images; a folder dragged from Finder highlights the drop zone and opens Setup; Open folder on Done opens Finder at the duplicates folder; after one Keep both, the close button asks "Discard 1 change?", Keep editing keeps the edit (191 to move, 1 kept back), and Discard closes the app and its process exits. |
+
+Network. Safari, Mail and the other apps that show web pages were quit first; one WebKit GPU process belonging to another app stayed, and it held no socket. The `lsof` loop of `docs/app.md` ran from 12:14:16 to 12:17:33: 40 samples over 3 minutes 17 seconds. They covered Tampi's launch, the scan of 724 images, the Move, the Undo, a rescan from the cache, closing with Discard, and the app's exit. Every line it printed was a timestamp: no connection from Tampi or from any WebKit process.
+
+What went wrong:
+
+- **Home scrolls sideways with a long recent path.** In the dev build the Recent list held a folder with a long path, and the page was 1,456 px wide at both window sizes, in light and in dark. The path ran past the window's right edge instead of ending in an ellipsis. The Windows runs had short recent paths, so this was not seen there. Fixed after this check: the Home columns are now `minmax(0,1fr)`, and the path ends in an ellipsis (`docs/ui-evidence.md`, "Changed by measurement", item 13).
+- **Segmented controls are not equal width in WKWebView.** Setup's Mode group and Kit's Speed group measure 78.8 / 78.8 / 96.5 px (Background is wider). On Review the Sensitivity group measures 79.8 / 82.4 / 79.8 px with Balanced checked; its checked label is bold. With Strict checked it passes. The same checks pass in WebView2 on Windows. Chromium on this Mac measures the same widths, so the cause is the Mac's system font, not WebKit: the font stack starts with Segoe UI, which a Mac does not have, and "Background" is wider in the system font than a third of the control. Fixed after this check: the segments are now `minmax(0,1fr)`, so each is a third of its control (`docs/ui-evidence.md`, "Changed by measurement", item 13).
+- **The focus ring shows on dialogs opened by a click.** In WKWebView the safe button (Keep scanning, Keep editing, Cancel on the Undo question) shows its ring at once. WebView2 shows it only after the first key. No check fails on this.
+- **`docs/app.md` puts Reduce motion under Accessibility → Display.** On macOS 26 it is under Accessibility → Motion.
+- **Claude's screen control cannot drive the bare dev binary.** The dev build was run from a scratch `.app` bundle around `target/debug/tampi-app`. Its first scan made macOS ask for access to the Downloads folder; the owner allowed it.
+- **The evidence file name carries no state.** Scanning, Paused and the Cancel dialog all write `scanning-*`, so each pair of files had to be moved into a folder per state before the next press.
+
+The settings changed for this run (Appearance, Keyboard navigation, Reduce motion) were set back afterward: Appearance Dark, Keyboard navigation off, Reduce motion off.

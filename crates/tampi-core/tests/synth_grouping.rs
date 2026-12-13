@@ -14,8 +14,8 @@
 //! near-duplicates are found at all, and the M1 plan settles that it is judged
 //! at Loose, not at the default.
 //!
-//! At Loose (0.945 / 4) that test still fails: 34 of 176 geometric variants
-//! fall out (18 shift 5 %, 10 crop 8 %, 6 rotation ±3°). The owner chose to keep
+//! At Loose (0.940 / 4) that test still fails: 73 of 176 geometric variants
+//! fall out (35 shift 5 %, 14 crop 8 %, 24 rotation ±3°). The owner chose to keep
 //! it ignored (M1, O3) until the shift-tolerant patch-token stage;
 //! `docs/benchmarks.md` records the gap. Run it with
 //! `cargo test --test synth_grouping -- --ignored`.
@@ -167,7 +167,7 @@ fn photometric_variants_group_with_their_source() {
 }
 
 #[test]
-#[ignore = "SPEC §9.1 at Loose: 34 of 176 geometric variants fall out (18 shift, 10 crop, 6 rotation); kept ignored by the owner (M1 O3)"]
+#[ignore = "SPEC §9.1 at Loose (0.940 / 4): 73 of 176 geometric variants fall out (35 shift, 14 crop, 24 rotation); kept ignored by the owner (M1 O3)"]
 fn every_synthetic_variant_groups_with_its_source() {
     let Some((r, _)) = synth_report(tampi_core::presets::LOOSE) else { return };
     assert_eq!(purity(&r), 0);

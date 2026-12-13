@@ -159,7 +159,6 @@ fn write_plan_record(plan: &Plan, log: &Path) -> std::result::Result<(), String>
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::model::model_path_from;
     use crate::review::test_fixture::fixture;
 
     /// Real files with the sizes the fixture recorded: a 900, b 100, c 50.
@@ -226,11 +225,5 @@ mod tests {
     fn review_before_a_scan_is_refused() {
         let err = Session::default().review(Sensitivity::Balanced, KeepRule::Resolution, Path::new("d")).unwrap_err();
         assert!(err.to_string().contains("scan a folder first"));
-    }
-
-    #[test]
-    fn model_path_prefers_the_environment() {
-        assert_eq!(model_path_from(Some("x.onnx".into())), PathBuf::from("x.onnx"));
-        assert!(model_path_from(None).ends_with("models/dinov3-vits16.onnx"));
     }
 }

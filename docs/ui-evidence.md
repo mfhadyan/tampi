@@ -7,7 +7,7 @@ How to run (Tasks 9, 10, 12 and 13 repeat it on their screens):
 1. `npm run dev -w ui`, open `http://localhost:5173/?screen=<name>` in the browser pane (the dev mock answers every command).
 2. At 1440x900 and 1024x700, light and dark, run `await tampiEvidence()`. Every check must pass.
 3. Press real Tab keys through the screen and read `tampiEvidence.focused()` at each stop.
-4. Record the numbers here in the Chromium column. WebView2 and WKWebView come from the real app (`Ctrl+Shift+E` writes `target/ui-evidence/<screen>-<scheme>-<w>x<h>-<engine>.json` in a debug build). Task 14 drove the WebView2 window through the Chrome DevTools Protocol (`scripts/webview2-cdp.mjs`). The WKWebView column waits for the owner's Mac run (`docs/app.md`, "The macOS check").
+4. Record the numbers here in the Chromium column. WebView2 and WKWebView come from the real app (`Ctrl+Shift+E` writes `target/ui-evidence/<screen>-<scheme>-<w>x<h>-<engine>.json` in a debug build). Task 14 drove the WebView2 window through the Chrome DevTools Protocol (`scripts/webview2-cdp.mjs`). The WKWebView column is from the owner's Mac run (`docs/app.md`, "The macOS check"); how it was run is under "WKWebView, the real app (macOS)" at the end.
 5. A failing check is fixed. If the fix changes the approved look, it is listed under "Changed by measurement".
 
 Numbers only. No screenshots of real photos are committed.
@@ -20,17 +20,19 @@ Chromium: the browser pane (Chrome 156, device pixel ratio 1.25). Each cell is t
 
 | Check | Chromium (pane) | WebView2 | WKWebView |
 |---|---|---|---|
-| segments (equal segment widths, within 1px) | pass x4 [2 fieldsets] | pass x4 [2] | owner run pending |
-| controls (four `.field` controls: same left edge, 264 +/- 1px) | pass x4 [4 fields] | pass x4 [4] | owner run pending |
-| nowrap (labels, buttons, tags, headings on one line) | pass x4 [26 elements] | pass x4 [26] | owner run pending |
-| sizes (targets >= 30px, buttons and selects >= 36px) | pass x4 (buttons 36px, info 30px, segments 30px) [25 elements] | pass x4 [25] | owner run pending |
-| contrast-text (>= 4.5:1, 3:1 large) | pass x4 (lowest 4.72 light, 6.68 dark) [42-43 text elements, colours read through alpha, oklab, lab and display-p3] | pass x4 [42] | owner run pending |
-| contrast-edges (control borders >= 3:1) | pass x4 (3.28 light, 4.38 dark) [17 elements] | pass x4 [17] | owner run pending |
-| tooltips (hover, focus, Esc, in view, not covered, hoverable; 12 tips) | pass x4 [12 tips; also 9 gap points each] | pass x4 [12 tips] | owner run pending |
-| motion (reduced-motion rule) | pass x4 [1 rule] | pass x4 [1] | owner run pending |
-| layout (no horizontal scroll) | pass x4 [1 page] | pass x4 [1] | owner run pending |
+| segments (equal segment widths, within 1px) | pass x4 [2 fieldsets] | pass x4 [2] | fail x4 [2]; after the fix pass x4 [2] |
+| controls (four `.field` controls: same left edge, 264 +/- 1px) | pass x4 [4 fields] | pass x4 [4] | pass x4 [4] |
+| nowrap (labels, buttons, tags, headings on one line) | pass x4 [26 elements] | pass x4 [26] | pass x4 [27] |
+| sizes (targets >= 30px, buttons and selects >= 36px) | pass x4 (buttons 36px, info 30px, segments 30px) [25 elements] | pass x4 [25] | pass x4 [26] |
+| contrast-text (>= 4.5:1, 3:1 large) | pass x4 (lowest 4.72 light, 6.68 dark) [42-43 text elements, colours read through alpha, oklab, lab and display-p3] | pass x4 [42] | pass x4 [43] |
+| contrast-edges (control borders >= 3:1) | pass x4 (3.28 light, 4.38 dark) [17 elements] | pass x4 [17] | pass x4 [17] |
+| tooltips (hover, focus, Esc, in view, not covered, hoverable; 12 tips) | pass x4 [12 tips; also 9 gap points each] | pass x4 [12 tips] | pass x4 [12 tips] |
+| motion (reduced-motion rule) | pass x4 [1 rule] | pass x4 [1] | pass x4 [1] |
+| layout (no horizontal scroll) | pass x4 [1 page] | pass x4 [1] | pass x4 [1] |
 
 WebView2: `?screen=kit` loaded in the real app's window (Task 14, set up as described there), focus emulated so the tooltips' focus events were native.
+
+WKWebView: `?screen=kit` loaded in the real app's window on the Mac (see the end of this file). `segments` failed in all four runs on the Speed group: its labels measured 78.8 / 78.8 / 96.5 px (Fast, Light, Background), so Background was 17.7 px wider than the others. The second group passed, and so did the other eight checks. After the fix ("Changed by measurement", item 13) all nine pass x4.
 
 Tab walk (real key presses, 1440x900 dark and light): 19 stops. Info buttons (11), both segmented groups (2, outline drawn on the label), the select, the three buttons, the bottom Info, then wrap. Every stop has a solid outline of 3 device pixels (`2.4px` at device pixel ratio 1.25, which is 3px floored to whole device pixels); every open tip lay inside the window.
 
@@ -52,11 +54,18 @@ One table per screen, filled in by Tasks 9, 10, 12 and 13 with the same nine che
 
 | Screen | Checks | Chromium | WebView2 | WKWebView |
 |---|---|---|---|---|
-| Home | all nine | Task 9 (below) | pass x4, 2 states (Task 14, below) | owner run pending |
-| Setup | all nine | Task 9 (below) | pass x4 (Task 14, below) | owner run pending |
-| Scanning | all nine | Task 10 (below) | pass x4, 4 states (Task 14, below) | owner run pending |
-| Review | all nine, `.ph` >= 200px | Task 12 (below) | pass x4, 5 states; the scroll test fails at 1280x800 (Task 14, below); in pages: pass x4, 4 page states (Task 15, below) | owner run pending |
-| Done | all nine | Task 13 (below) | pass x4, 3 real states and 3 mock states (Task 14, below) | owner run pending |
+| Home | all nine | Task 9 (below) | pass x4, 2 states (Task 14, below) | layout failed x4; after the fix pass x4 (macOS, at the end) |
+| Home, Licenses dialog (`?screen=home&state=licenses`) | all nine | pass x4 (v1 release Task 3, below) | pass x4 (v1 release Task 3, below) | layout failed x4; after the fix pass x4 (macOS, at the end) |
+| Setup | all nine | Task 9 (below) | pass x4 (Task 14, below) | segments failed x4; after the fix pass x4 (macOS, at the end) |
+| Scanning | all nine | Task 10 (below) | pass x4, 4 states (Task 14, below) | pass x4, 3 states (macOS, at the end) |
+| Review | all nine, `.ph` >= 200px | Task 12 (below) | pass x4, 5 states; the scroll test fails at 1280x800 (Task 14, below); in pages: pass x4, 4 page states (Task 15, below) | segments failed x4 in 2 of 3 states; after the fix pass x4 in all 3 (macOS, at the end) |
+| Done | all nine | Task 13 (below) | pass x4, 3 real states and 3 mock states (Task 14, below) | pass x4, 3 states (macOS, at the end) |
+
+WKWebView failures in the release check, in all four runs of each state (both fixed since, see "Changed by measurement", item 13):
+- Home, with and without the Licenses dialog, `layout`: the page was 1,456 px wide, so it scrolled sideways at 1280 and at 1024. Its Recent list held a folder with a long path, and that line ran past the window's right edge instead of ending in an ellipsis. The WebView2 runs had short recent paths. Chromium does the same with a long path: 1,568 px at 1024x700.
+- Setup, `segments`: the Mode group measured 78.8 / 78.8 / 96.5 px (Fast, Light, Background).
+- Review and Review with LargeView open, `segments`: the Sensitivity group measured 79.8 / 82.4 / 79.8 px with Balanced checked; the checked label is bold. With Strict checked (the Discard question) it passed.
+- Chromium on the same Mac measured the same widths, so the cause is the Mac's system font, not WebKit: the font stack starts with Segoe UI, which a Mac does not have.
 
 ### Home and Setup (Task 9)
 
@@ -397,6 +406,9 @@ For the owner: each change below altered the approved mockup a little because a 
 10. **The rest line counts only pairs that will move.** A matching-pixel pair the user kept back is no longer in "N more pairs … moved with the rest", and its thumbnails come from the same list.
 11. **LargeView opens with focus on Close.** The dialog opened before its content rendered, so the browser focused the dialog box itself and drew its own ring around it; it now renders first, and Close gets the app's 3px ring.
 12. **Review rows no longer use `content-visibility: auto`** (Task 14, ruling R15). The design asked for it on rows; measurement removed it. In WebView2 on the 1,759-pair list it made scrolling slower: p95 35.4 ms with it, 19.6 ms without, at 1280x800. It changes no pixels. Without it, every row renders when a list opens: All pairs took 660 ms to the next frame instead of 276 ms. No thumbnail cache was added.
+13. **Segments and the Home columns use `minmax(0,1fr)`, not `1fr`** (the macOS release check). A `1fr` track cannot be narrower than its content.
+    - In a segmented control, a label wider than an equal share widened its own segment. With the Mac's system font, "Background" (72.5 px of text) needs 96.5 px with its padding, more than a third of the 264 px control (84.7 px), so Mode and Speed measured 78.8 / 78.8 / 96.5 px. On Review the bold checked label made Balanced 2.6 px wider than the others. Now every segment is a third of its control. "Background" keeps 6.1 px on each side instead of 12 px, and the controls are the same width as before.
+    - On Home, a recent folder with a long path widened the Recent column past the window (1,456 px in WKWebView, 1,568 px in Chromium), and the path did not end in an ellipsis. Now the two columns are always half the window each, and the path is cut with an ellipsis. With short paths the columns are the same as before.
 
 ## Fix wave (after the final review, 2026-12-06)
 
@@ -422,3 +434,92 @@ For the owner: each change below altered the approved mockup a little because a 
 | `?screen=review` | ok, 8 pass, 1 n/a | ok, 8 pass, 1 n/a |
 
 Close during a move: `tampiClose()` with a move running shows "Files are being moved or put back. The window can close when that finishes." and offers no Close anyway. With `?state=slowedit`, Keep both then `tampiClose()` at once: no dialog for the first 100 ms, then "Discard 1 change?" at 1,315 ms, after the edit landed.
+
+## Home, Licenses dialog (v1 release Task 3)
+
+WebView2 (real app, `npm run tauri dev` with the debug port open, via `scripts/webview2-cdp.mjs` `evidence()`; light and dark at 1440x900 and 1024x700). All four runs `ok: true`, on Home and with the dialog open.
+
+| Check | Home | Licenses dialog open |
+|---|---|---|
+| nowrap | 4 | 5 |
+| sizes | 4 | 6 |
+| contrast-text | 7 | 14 |
+| contrast-edges | 1 | 2 |
+| motion, layout | 1, 1 | 1, 1 |
+
+The dialog opened from the Licenses button, Esc closed it, and focus returned to the Licenses button. The debug port was closed and the app stopped afterwards.
+
+Chromium (Vite dev page in the Claude browser pane, `?screen=home&state=licenses`, `tampiEvidence()`; light and dark at 1440x900 and 1024x700): all four runs `ok: true` with the dialog open (nowrap 6, sizes 7, contrast-text 16, contrast-edges 2, motion 1, layout 1). Opened from the Licenses button, Esc and the Close button each closed it and returned focus to the Licenses button.
+
+## WKWebView, the real app (macOS)
+
+**How.** The release check of v1.0.0-rc.5 (`docs/release-checks.md`, macOS), dev part. A MacBook Air (M1) on macOS 26.7.3, WebKit 21624.5.1.11.3, device pixel ratio 2. The app ran as `npm run tauri dev`, the debug build with the UI from the Vite dev server. Claude's screen control could not be granted to the bare `target/debug/tampi-app` binary. So the binary was copied into a scratch `.app` bundle with the app's identifier (`app.tampi.desktop`), signed ad hoc, and started from there. It still loaded the UI from Vite: the Web Inspector console showed "[vite] connected".
+
+- **Data.** Copies of 360 images from a 724-image class folder (Leaf smut). Every measured scan was of a fresh copy, so none came from the cache. Review read "15 groups · 17 to move · 2 stay", Look-alikes 14, All pairs 17.
+- **Runs.** `Control+Shift+E` in each state, in light and dark (System Settings → Appearance), with the window at its default size (1280x689 inside) and dragged to its smallest (1024x668 inside: 1024x700 less the 32 px title bar).
+- **Files.** The file name carries no state, so Scanning, Paused and the Cancel dialog all write `scanning-*`. After each pair of presses the two new files were moved into `target/ui-evidence/<default|min>/<state>/`. That makes 52 files: 13 states, 2 schemes, 2 sizes.
+- **Kit.** `?screen=kit` was set from the Web Inspector console (`location.search='?screen=kit'`), and the Inspector was closed before each press.
+
+`[n]` is how many elements the check measured. Where two numbers are given, the first is at 1280x689 and the second at 1024x668. `n/a` is a check with nothing to measure there.
+
+| Check | Home | Home, Licenses | Setup | Scanning | Paused | Cancel dialog |
+|---|---|---|---|---|---|---|
+| segments | n/a | n/a | fail x4 [2] | n/a | n/a | n/a |
+| controls | n/a | n/a | pass x4 [4] | n/a | n/a | n/a |
+| nowrap | pass x4 [6 / 8] | pass x4 [7 / 9] | pass x4 [16] | pass x4 [6] | pass x4 [6] | pass x4 [8] |
+| sizes | pass x4 [6 / 8] | pass x4 [8 / 10] | pass x4 [22] | pass x4 [4] | pass x4 [4] | pass x4 [8] |
+| contrast-text | pass x4 [11 / 15] | pass x4 [18 / 22] | pass x4 [28] | pass x4 [7] | pass x4 [7] | pass x4 [11] |
+| contrast-edges | pass x4 [1] | pass x4 [2] | pass x4 [10] | pass x4 [1] | pass x4 [1] | pass x4 [2] |
+| tooltips | n/a | n/a | pass x4 [5 tips] | n/a | n/a | n/a |
+| motion | pass x4 [1] | pass x4 [1] | pass x4 [1] | pass x4 [1] | pass x4 [1] | pass x4 [1] |
+| layout | fail x4 [1] | fail x4 [1] | pass x4 [1] | pass x4 [1] | pass x4 [1] | pass x4 [1] |
+
+| Check | Review | LargeView open | Discard question | Done | Undo question | After Undo |
+|---|---|---|---|---|---|---|
+| segments | fail x4 [2] | fail x4 [2] | pass x4 [2] | n/a | n/a | n/a |
+| controls | n/a | n/a | n/a | n/a | n/a | n/a |
+| nowrap | pass x4 [69] | pass x4 [72] | pass x4 [71] | pass x4 [4] | pass x4 [6] | pass x4 [4] |
+| sizes | pass x4 [45] | pass x4 [47] | pass x4 [49] | pass x4 [6] | pass x4 [10] | pass x4 [6] |
+| contrast-text | pass x4 [163] | pass x4 [170] | pass x4 [168] | pass x4 [5] | pass x4 [6] | pass x4 [4] |
+| contrast-edges | pass x4 [36] | pass x4 [37] | pass x4 [37] | pass x4 [1] | pass x4 [2] | pass x4 [1] |
+| tooltips | pass x4 [4 tips] | n/a | n/a | n/a | n/a | n/a |
+| motion | pass x4 [1] | pass x4 [1] | pass x4 [1] | pass x4 [1] | pass x4 [1] | pass x4 [1] |
+| layout (every `.ph` >= 200px) | pass x4 [29] | pass x4 [29] | pass x4 [29] | pass x4 [1] | pass x4 [1] | pass x4 [1] |
+
+`ok` was true in all four runs of Scanning, Paused, the Cancel dialog, the Discard question, Done, the Undo question and After Undo. It was false in Home, Home with Licenses, Setup, Review, LargeView and Kit, for the failures listed under the screens table and the Kit table. Each failure was the same in all four runs.
+
+The Move in each pass gave "16 files moved", 344 images left, after one Keep both; the disk agreed. Undo put the 16 back, and the folder held 360 again.
+
+**Tab walks** (real Tab presses, System Settings → Keyboard → Keyboard navigation on, 1024x668 dark). Every stop showed a clear ring (seen, not measured), and every *i* opened its tip inside the window.
+- Setup: 14 stops. The Classes *i*, Select all, None, the class checkbox, the Sensitivity *i*, the Sensitivity group (on the checked label), the Keep *i*, the Keep select, the Mode *i*, the Mode group, the Move to *i*, Change, Back, Scan. Then focus leaves the page.
+- Review, the first 13 stops: Back, the stay *i*, the sensitivity *i*, the Sensitivity group, the three sidebar entries, the Look-alikes *i*, the Per page *i*, the Per page group, then Keep both and Swap down the rows. Esc closed an open tip and left focus on its *i*.
+
+**Tooltips** (real pointer). Hovering the stay *i* opened its tip; moving the pointer from the *i* into the tip kept it open; Esc closed it with the pointer still on it. Esc also closed the Licenses dialog, the Cancel dialog, the Discard question and LargeView.
+
+**Review keys.** Down and Up moved the ring one pair at a time, and the ringed row stayed in view. K: 16 to move and "1 kept back"; K again: 17. S: "1 more in this group now moves", 18 to move · 1 stay; S again: 17 · 2 stay. Space: LargeView for the ringed pair, focus on Close with a ring. Esc closed it.
+
+**Dialogs opened by a click show the ring.** In WKWebView the safe button of a dialog opened by a pointer (Keep scanning, Keep editing, Cancel on the Undo question) shows its focus ring at once. WebView2 shows it only after the first key (see Task 14).
+
+**Reduce motion.** On macOS 26 the switch is under System Settings → Accessibility → Motion, not Display. With it on, `matchMedia('(prefers-reduced-motion: reduce)')` matched, and the Web Inspector showed the reduced-motion rule applied to every element. A sampler in the console ran every 250 ms through Home, Setup, a scan of a fresh 120-image copy, Review and LargeView. It counted the elements with a non-zero transition duration or an animation, and `document.getAnimations()`. Over 215 samples both were 0 every time.
+
+**The four manual checks** (dev build). The folder picker opened Setup. Dragging a folder from Finder onto Home highlighted the drop zone, and the drop opened Setup. Open folder on Done opened Finder at the duplicates folder. On Review, K and then the window's close button asked "Discard 1 change?". Keep editing kept the edit (3 to move, 1 kept back). Closing again and choosing Discard closed the app, and its process exited.
+
+The scroll test (dev step 7) was not run.
+
+**After the fix** ("Changed by measurement", item 13). The same setup on the same Mac, the same day, with the CSS change loaded from Vite. Only the states that hold a segmented control or the Home columns were measured again: 7 states, light and dark, at 1280x689 and 1024x668, so 28 runs. Every run had `ok: true`.
+- **Data.** The Recent list held 7 folders at 1280x689 and 8 at 1024x668 (the new test copy was added in between). Six were missing test copies, and one had the long path that overflowed before. Review used a different 360-image copy of the same class folder: "23 groups · 45 to move · 5 stay", Look-alikes 37, All pairs 45. So the counts differ from the first run.
+- **Files.** `target/ui-evidence/fix-default/<state>/` and `fix-min/<state>/`.
+
+| Check | Home | Home, Licenses | Setup | Review | LargeView open | Discard question | Kit |
+|---|---|---|---|---|---|---|---|
+| segments | n/a | n/a | pass x4 [2] | pass x4 [2] | pass x4 [2] | pass x4 [2] | pass x4 [2] |
+| controls | n/a | n/a | pass x4 [4] | n/a | n/a | n/a | pass x4 [4] |
+| nowrap | pass x4 [22 / 23] | pass x4 [23 / 24] | pass x4 [16] | pass x4 [161] | pass x4 [164] | pass x4 [163] | pass x4 [27] |
+| sizes | pass x4 [16 / 17] | pass x4 [18 / 19] | pass x4 [22] | pass x4 [91] | pass x4 [93] | pass x4 [95] | pass x4 [26] |
+| contrast-text | pass x4 [13 / 15] | pass x4 [20 / 22] | pass x4 [28] | pass x4 [370] | pass x4 [377] | pass x4 [375] | pass x4 [43] |
+| contrast-edges | pass x4 [1] | pass x4 [2] | pass x4 [10] | pass x4 [82] | pass x4 [83] | pass x4 [83] | pass x4 [17] |
+| tooltips | n/a | n/a | pass x4 [5 tips] | pass x4 [4 tips] | n/a | n/a | pass x4 [12 tips] |
+| motion | pass x4 [1] | pass x4 [1] | pass x4 [1] | pass x4 [1] | pass x4 [1] | pass x4 [1] | pass x4 [1] |
+| layout | pass x4 [1] | pass x4 [1] | pass x4 [1] | pass x4 [75] | pass x4 [75] | pass x4 [75] | pass x4 [1] |
+
+Chromium after the fix (the browser pane on the same Mac, Vite dev mock): Kit, Setup, Review, Home and Home with Licenses all had `ok: true` at 1024x700 dark and at 1440x900 light. Home was run with a long path written into its first recent. Every segment of Setup and Kit measured 84.7 px; Review's Sensitivity measured 80.7 px each, and its control stayed 252 px wide. With the old rules put back in the same page, Setup measured 78.8 / 78.8 / 96.5 px, Review 79.8 / 82.4 / 79.8 px, and Home 1,568 px wide: the same failures as in WKWebView.

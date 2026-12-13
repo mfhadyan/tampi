@@ -11,3 +11,4 @@ node_modules/
 /.superpowers/
 /ui/dist/
 /src-tauri/gen/
+*.onnx

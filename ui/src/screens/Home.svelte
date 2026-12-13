@@ -4,6 +4,7 @@
   import { getCurrentWebview } from '@tauri-apps/api/webview'
   import { forget, imageUrl, model, openDataset, recent, type Dataset, type ModelStatus, type Recent } from '../lib/api'
   import { count } from '../lib/format'
+  import Licenses from '../components/Licenses.svelte'
 
   let { onopen, ready = $bindable(false) }: { onopen: (d: Dataset) => void; ready?: boolean } = $props()
 
@@ -11,6 +12,7 @@
   let recents = $state<Recent[]>([])
   let error = $state('')
   let over = $state(false)
+  let licenses: ReturnType<typeof Licenses>
   const blocked = $derived(status !== null && !status.found)
 
   async function openRoot(root: string) {
@@ -41,6 +43,7 @@
   }
 
   onMount(() => {
+    if (import.meta.env.DEV && new URLSearchParams(location.search).get('state') === 'licenses') licenses.show() // evidence: open on load
     ready = false // Back from Setup remounts Home with the bound flag still true
     Promise.allSettled([
       model().then((m) => (status = m), (e) => (error = String(e))),
@@ -73,10 +76,11 @@
       <button type="button" class="btn primary" disabled={blocked} onclick={choose}>Open folder</button>
     </div>
     {#if blocked && status}
-      <p class="err" role="alert">Model not found at {status.path}. Put dinov3-vits16.onnx there or set TAMPI_MODEL.</p>
+      <p class="err" role="alert">Tampi's model is missing from {status.path}. Reinstall Tampi, or set TAMPI_MODEL to a model file.</p>
     {:else if error}
       <p class="err" role="alert">{error}</p>
     {/if}
+    <button type="button" class="btn ghost sm licenses-btn" onclick={() => licenses.show()}>Licenses</button>
   </div>
   <div class="right">
     <p class="h3">Recent</p>
@@ -95,3 +99,5 @@
     {/each}
   </div>
 </div>
+
+<Licenses bind:this={licenses} />
