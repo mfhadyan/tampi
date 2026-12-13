@@ -20,7 +20,7 @@ Chromium: the browser pane (Chrome 156, device pixel ratio 1.25). Each cell is t
 
 | Check | Chromium (pane) | WebView2 | WKWebView |
 |---|---|---|---|
-| segments (equal segment widths, within 1px) | pass x4 [2 fieldsets] | pass x4 [2] | fail x4 [2] |
+| segments (equal segment widths, within 1px) | pass x4 [2 fieldsets] | pass x4 [2] | fail x4 [2]; after the fix pass x4 [2] |
 | controls (four `.field` controls: same left edge, 264 +/- 1px) | pass x4 [4 fields] | pass x4 [4] | pass x4 [4] |
 | nowrap (labels, buttons, tags, headings on one line) | pass x4 [26 elements] | pass x4 [26] | pass x4 [27] |
 | sizes (targets >= 30px, buttons and selects >= 36px) | pass x4 (buttons 36px, info 30px, segments 30px) [25 elements] | pass x4 [25] | pass x4 [26] |
@@ -32,7 +32,7 @@ Chromium: the browser pane (Chrome 156, device pixel ratio 1.25). Each cell is t
 
 WebView2: `?screen=kit` loaded in the real app's window (Task 14, set up as described there), focus emulated so the tooltips' focus events were native.
 
-WKWebView: `?screen=kit` loaded in the real app's window on the Mac (see the end of this file). `segments` fails in all four runs on the Speed group: its labels measure 78.8 / 78.8 / 96.5 px (Fast, Light, Background), so Background is 17.7 px wider than the others. The second group passes. The other eight checks pass.
+WKWebView: `?screen=kit` loaded in the real app's window on the Mac (see the end of this file). `segments` failed in all four runs on the Speed group: its labels measured 78.8 / 78.8 / 96.5 px (Fast, Light, Background), so Background was 17.7 px wider than the others. The second group passed, and so did the other eight checks. After the fix ("Changed by measurement", item 13) all nine pass x4.
 
 Tab walk (real key presses, 1440x900 dark and light): 19 stops. Info buttons (11), both segmented groups (2, outline drawn on the label), the select, the three buttons, the bottom Info, then wrap. Every stop has a solid outline of 3 device pixels (`2.4px` at device pixel ratio 1.25, which is 3px floored to whole device pixels); every open tip lay inside the window.
 
@@ -54,17 +54,18 @@ One table per screen, filled in by Tasks 9, 10, 12 and 13 with the same nine che
 
 | Screen | Checks | Chromium | WebView2 | WKWebView |
 |---|---|---|---|---|
-| Home | all nine | Task 9 (below) | pass x4, 2 states (Task 14, below) | layout fails x4; the other checks pass x4 (macOS, at the end) |
-| Home, Licenses dialog (`?screen=home&state=licenses`) | all nine | pass x4 (v1 release Task 3, below) | pass x4 (v1 release Task 3, below) | layout fails x4; the other checks pass x4 (macOS, at the end) |
-| Setup | all nine | Task 9 (below) | pass x4 (Task 14, below) | segments fails x4; the other checks pass x4 (macOS, at the end) |
+| Home | all nine | Task 9 (below) | pass x4, 2 states (Task 14, below) | layout failed x4; after the fix pass x4 (macOS, at the end) |
+| Home, Licenses dialog (`?screen=home&state=licenses`) | all nine | pass x4 (v1 release Task 3, below) | pass x4 (v1 release Task 3, below) | layout failed x4; after the fix pass x4 (macOS, at the end) |
+| Setup | all nine | Task 9 (below) | pass x4 (Task 14, below) | segments failed x4; after the fix pass x4 (macOS, at the end) |
 | Scanning | all nine | Task 10 (below) | pass x4, 4 states (Task 14, below) | pass x4, 3 states (macOS, at the end) |
-| Review | all nine, `.ph` >= 200px | Task 12 (below) | pass x4, 5 states; the scroll test fails at 1280x800 (Task 14, below); in pages: pass x4, 4 page states (Task 15, below) | segments fails x4 in 2 of 3 states; the other checks pass x4 (macOS, at the end) |
+| Review | all nine, `.ph` >= 200px | Task 12 (below) | pass x4, 5 states; the scroll test fails at 1280x800 (Task 14, below); in pages: pass x4, 4 page states (Task 15, below) | segments failed x4 in 2 of 3 states; after the fix pass x4 in all 3 (macOS, at the end) |
 | Done | all nine | Task 13 (below) | pass x4, 3 real states and 3 mock states (Task 14, below) | pass x4, 3 states (macOS, at the end) |
 
-WKWebView failures, in all four runs of each state:
-- Home, with and without the Licenses dialog, `layout`: the page is 1,456 px wide, so it scrolls sideways at 1280 and at 1024. Its Recent list held a folder with a long path, and that line ran past the window's right edge instead of ending in an ellipsis. The WebView2 runs had short recent paths.
-- Setup, `segments`: the Mode group measures 78.8 / 78.8 / 96.5 px (Fast, Light, Background).
-- Review and Review with LargeView open, `segments`: the Sensitivity group measures 79.8 / 82.4 / 79.8 px with Balanced checked; the checked label is bold. With Strict checked (the Discard question) it passes.
+WKWebView failures in the release check, in all four runs of each state (both fixed since, see "Changed by measurement", item 13):
+- Home, with and without the Licenses dialog, `layout`: the page was 1,456 px wide, so it scrolled sideways at 1280 and at 1024. Its Recent list held a folder with a long path, and that line ran past the window's right edge instead of ending in an ellipsis. The WebView2 runs had short recent paths. Chromium does the same with a long path: 1,568 px at 1024x700.
+- Setup, `segments`: the Mode group measured 78.8 / 78.8 / 96.5 px (Fast, Light, Background).
+- Review and Review with LargeView open, `segments`: the Sensitivity group measured 79.8 / 82.4 / 79.8 px with Balanced checked; the checked label is bold. With Strict checked (the Discard question) it passed.
+- Chromium on the same Mac measured the same widths, so the cause is the Mac's system font, not WebKit: the font stack starts with Segoe UI, which a Mac does not have.
 
 ### Home and Setup (Task 9)
 
@@ -405,6 +406,9 @@ For the owner: each change below altered the approved mockup a little because a 
 10. **The rest line counts only pairs that will move.** A matching-pixel pair the user kept back is no longer in "N more pairs … moved with the rest", and its thumbnails come from the same list.
 11. **LargeView opens with focus on Close.** The dialog opened before its content rendered, so the browser focused the dialog box itself and drew its own ring around it; it now renders first, and Close gets the app's 3px ring.
 12. **Review rows no longer use `content-visibility: auto`** (Task 14, ruling R15). The design asked for it on rows; measurement removed it. In WebView2 on the 1,759-pair list it made scrolling slower: p95 35.4 ms with it, 19.6 ms without, at 1280x800. It changes no pixels. Without it, every row renders when a list opens: All pairs took 660 ms to the next frame instead of 276 ms. No thumbnail cache was added.
+13. **Segments and the Home columns use `minmax(0,1fr)`, not `1fr`** (the macOS release check). A `1fr` track cannot be narrower than its content.
+    - In a segmented control, a label wider than an equal share widened its own segment. With the Mac's system font, "Background" (72.5 px of text) needs 96.5 px with its padding, more than a third of the 264 px control (84.7 px), so Mode and Speed measured 78.8 / 78.8 / 96.5 px. On Review the bold checked label made Balanced 2.6 px wider than the others. Now every segment is a third of its control. "Background" keeps 6.1 px on each side instead of 12 px, and the controls are the same width as before.
+    - On Home, a recent folder with a long path widened the Recent column past the window (1,456 px in WKWebView, 1,568 px in Chromium), and the path did not end in an ellipsis. Now the two columns are always half the window each, and the path is cut with an ellipsis. With short paths the columns are the same as before.
 
 ## Fix wave (after the final review, 2026-12-06)
 
@@ -501,3 +505,21 @@ The Move in each pass gave "16 files moved", 344 images left, after one Keep bot
 **The four manual checks** (dev build). The folder picker opened Setup. Dragging a folder from Finder onto Home highlighted the drop zone, and the drop opened Setup. Open folder on Done opened Finder at the duplicates folder. On Review, K and then the window's close button asked "Discard 1 change?". Keep editing kept the edit (3 to move, 1 kept back). Closing again and choosing Discard closed the app, and its process exited.
 
 The scroll test (dev step 7) was not run.
+
+**After the fix** ("Changed by measurement", item 13). The same setup on the same Mac, the same day, with the CSS change loaded from Vite. Only the states that hold a segmented control or the Home columns were measured again: 7 states, light and dark, at 1280x689 and 1024x668, so 28 runs. Every run had `ok: true`.
+- **Data.** The Recent list held 7 folders at 1280x689 and 8 at 1024x668 (the new test copy was added in between). Six were missing test copies, and one had the long path that overflowed before. Review used a different 360-image copy of the same class folder: "23 groups · 45 to move · 5 stay", Look-alikes 37, All pairs 45. So the counts differ from the first run.
+- **Files.** `target/ui-evidence/fix-default/<state>/` and `fix-min/<state>/`.
+
+| Check | Home | Home, Licenses | Setup | Review | LargeView open | Discard question | Kit |
+|---|---|---|---|---|---|---|---|
+| segments | n/a | n/a | pass x4 [2] | pass x4 [2] | pass x4 [2] | pass x4 [2] | pass x4 [2] |
+| controls | n/a | n/a | pass x4 [4] | n/a | n/a | n/a | pass x4 [4] |
+| nowrap | pass x4 [22 / 23] | pass x4 [23 / 24] | pass x4 [16] | pass x4 [161] | pass x4 [164] | pass x4 [163] | pass x4 [27] |
+| sizes | pass x4 [16 / 17] | pass x4 [18 / 19] | pass x4 [22] | pass x4 [91] | pass x4 [93] | pass x4 [95] | pass x4 [26] |
+| contrast-text | pass x4 [13 / 15] | pass x4 [20 / 22] | pass x4 [28] | pass x4 [370] | pass x4 [377] | pass x4 [375] | pass x4 [43] |
+| contrast-edges | pass x4 [1] | pass x4 [2] | pass x4 [10] | pass x4 [82] | pass x4 [83] | pass x4 [83] | pass x4 [17] |
+| tooltips | n/a | n/a | pass x4 [5 tips] | pass x4 [4 tips] | n/a | n/a | pass x4 [12 tips] |
+| motion | pass x4 [1] | pass x4 [1] | pass x4 [1] | pass x4 [1] | pass x4 [1] | pass x4 [1] | pass x4 [1] |
+| layout | pass x4 [1] | pass x4 [1] | pass x4 [1] | pass x4 [75] | pass x4 [75] | pass x4 [75] | pass x4 [1] |
+
+Chromium after the fix (the browser pane on the same Mac, Vite dev mock): Kit, Setup, Review, Home and Home with Licenses all had `ok: true` at 1024x700 dark and at 1440x900 light. Home was run with a long path written into its first recent. Every segment of Setup and Kit measured 84.7 px; Review's Sensitivity measured 80.7 px each, and its control stayed 252 px wide. With the old rules put back in the same page, Setup measured 78.8 / 78.8 / 96.5 px, Review 79.8 / 82.4 / 79.8 px, and Home 1,568 px wide: the same failures as in WKWebView.

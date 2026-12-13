@@ -23,7 +23,7 @@
 .sm{min-height:30px;padding:0 12px;font-size:13px}
 .kbd{font:11px/1 ui-monospace,Consolas,monospace;border:1px solid var(--line);border-bottom-width:2px;border-radius:4px;padding:3px 6px;color:var(--muted);background:var(--surface)}
 /* segmented control = a radio group; every segment the same width */
-.seg{display:inline-grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:2px;padding:2px;margin:0;border:1px solid var(--edge);border-radius:var(--r-sm);background:var(--surface);min-inline-size:0}
+.seg{display:inline-grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:2px;padding:2px;margin:0;border:1px solid var(--edge);border-radius:var(--r-sm);background:var(--surface);min-inline-size:0}
 .seg legend{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
 .seg label{display:flex;align-items:center;justify-content:center;min-height:30px;padding:0 12px;border-radius:4px;font-size:13px;color:var(--muted);cursor:pointer;white-space:nowrap;position:relative}
 .seg input:focus-visible{outline:none} /* the label shows the ring */
@@ -58,7 +58,7 @@
 .grow{flex:1}
 .h3{font-size:12px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.06em;margin:0 0 10px}
 /* home */
-.home{flex:1;display:grid;grid-template-columns:1fr 1fr}
+.home{flex:1;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
 .home .left{padding:56px 48px;display:flex;flex-direction:column;gap:20px;border-right:1px solid var(--line)}
 .word{font-size:34px;font-weight:700;letter-spacing:-.02em;margin:0}
 .drop{border:1.5px dashed var(--edge);border-radius:var(--r);padding:28px;color:var(--muted);font-size:14px;display:flex;flex-direction:column;gap:14px;align-items:flex-start}
