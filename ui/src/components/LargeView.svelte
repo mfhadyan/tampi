@@ -19,11 +19,11 @@
     <h2 id="large-title"><span class="sim">{pct(row.cosine)} similar</span> · {row.class}</h2>
     <div class="pair">
       <figure>
-        <img src={imageUrl(row.keeper_src)} alt="Kept: {fileName(row.keeper)}" decoding="async" />
+        <div class="frame"><img src={imageUrl(row.keeper_src)} alt="Kept: {fileName(row.keeper)}" decoding="async" /></div>
         <figcaption><span class="tag keep">Keep</span><span class="fn">{fileName(row.keeper)}</span></figcaption>
       </figure>
       <figure>
-        <img src={imageUrl(row.src)} alt={fileName(row.rel_path)} decoding="async" />
+        <div class="frame"><img src={imageUrl(row.src)} alt={fileName(row.rel_path)} decoding="async" /></div>
         <figcaption><span class="tag {row.kept_back ? 'stay' : 'move'}">{row.kept_back ? 'Stays' : 'Move'}</span><span class="fn">{fileName(row.rel_path)}</span></figcaption>
       </figure>
     </div>

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Row } from './api'
-import { changeCount, counts, defaultView, list, PAGE_SIZE, PAGE_SIZES, pageCount, pageFirst, pageOf, pageRows, pairKey, replaceGroup, replaceRow, rest, restRows, step, swapNote } from './review'
+import { changeCount, counts, defaultView, leave, list, PAGE_SIZE, PAGE_SIZES, pageCount, pageFirst, pageOf, pageRows, pairKey, replaceGroup, replaceRow, rest, restRows, step, swapNote } from './review'
 
 const row = (o: Partial<Row>): Row => ({
   group_id: 0, class: 'a', action: 'move', rel_path: 'x.jpg', keeper: 'k.jpg', cosine: 0.99, hamming: 0,
@@ -71,6 +71,18 @@ describe('review', () => {
     const onlyFingerprintMatchRows = rows.filter((r) => r.hamming <= 4)
     expect(defaultView(onlyFingerprintMatchRows, 4)).toEqual({ kind: 'all' })
     expect(defaultView(rows, 4)).toEqual({ kind: 'lookalikes' })
+  })
+
+  it('leave marks the pair the ring left', () => {
+    const none = new Set<string>()
+    const one = leave(none, 'a', 'b')
+    expect([...one]).toEqual(['a'])
+    expect(none.size).toBe(0) // the old set is not changed, so Svelte sees a new one
+    expect(leave(one, 'b', 'a')).toEqual(new Set(['a', 'b']))
+    expect(leave(one, 'a', 'b')).toBe(one) // already marked: the same set, no re-render
+    expect(leave(none, 'a', 'a')).toBe(none) // clicking the ringed pair again is not leaving it
+    expect(leave(none, null, 'a')).toBe(none) // no ring yet
+    expect(leave(none, 'a', null)).toEqual(new Set(['a'])) // an empty list after a swap or keep
   })
 
   describe('pages', () => {
