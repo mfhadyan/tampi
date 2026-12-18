@@ -1,5 +1,12 @@
 Tampi finds near-duplicate photos on your own computer and moves the extras to a folder for you to review. Nothing is deleted, and nothing leaves your machine.
 
+## What's new in 1.1.0
+
+- Better matching. The hash rule now uses a perceptual hash (PHash) and allows 8 differing bits, instead of a difference hash with 4. On the 144 hand-labelled pairs, Balanced finds 92 of the 105 duplicates (91 before) with the same 4 false matches, and Strict finds 83 (79 before) with none. Shifted, cropped and rotated copies that miss their source's group drop from 106 to 57 of 176 at Balanced, and from 73 to 41 at Loose.
+- The scan cache from 1.0.0 is rebuilt, so the first scan of a folder takes as long as a new one.
+- Review marks the pairs you have moved past: they turn grey and say Reviewed, and the list shows how many you have reviewed.
+- Space shows the pair large across the whole window.
+
 ## Downloads
 
 - Windows (64-bit): the `.exe` installer.
