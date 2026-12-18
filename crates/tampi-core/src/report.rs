@@ -7,7 +7,7 @@ use crate::features::TimestampSource;
 use crate::pipeline::Mode;
 use crate::scan::{ClassInfo, SkippedFile};
 
-pub const REPORT_VERSION: u32 = 1;
+pub const REPORT_VERSION: u32 = 2;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct RunReport {
@@ -45,7 +45,7 @@ pub struct ImageRecord {
     pub timestamp: i64,
     pub timestamp_source: TimestampSource,
     /// 16 lowercase hex chars (a u64 loses precision in JavaScript).
-    pub dhash: String,
+    pub phash: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -76,7 +76,7 @@ pub struct Timings {
     pub total: u64,
 }
 
-pub fn dhash_hex(h: u64) -> String {
+pub fn phash_hex(h: u64) -> String {
     format!("{h:016x}")
 }
 
@@ -86,8 +86,8 @@ mod tests {
     use crate::scan::SkipReason;
 
     #[test]
-    fn dhash_is_16_hex_chars() {
-        assert_eq!(dhash_hex(0xff), "00000000000000ff");
+    fn phash_is_16_hex_chars() {
+        assert_eq!(phash_hex(0xff), "00000000000000ff");
     }
 
     #[test]
@@ -114,7 +114,7 @@ mod tests {
                 sharpness: 812.25,
                 timestamp: 1_710_491_400,
                 timestamp_source: TimestampSource::Exif,
-                dhash: dhash_hex(0xdead_beef_0123_4567),
+                phash: phash_hex(0xdead_beef_0123_4567),
             }],
             groups: vec![Group {
                 id: 0,

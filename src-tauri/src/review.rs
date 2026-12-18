@@ -176,7 +176,7 @@ pub(crate) mod test_fixture {
             sharpness: 1.0,
             timestamp: 0,
             timestamp_source: TimestampSource::Mtime,
-            dhash: "0000000000000000".into(),
+            phash: "0000000000000000".into(),
         };
         let pair = |a, b, cosine, hamming| PairScore { a, b, cosine, hamming };
         let report = RunReport {
@@ -227,7 +227,7 @@ mod tests {
         let rows = f.review.rows();
         assert_eq!(summary(&rows), [("cat/b.jpg", Action::Move, false), ("cat/c.jpg", Action::Check, false)]);
         assert_eq!(rows[0].keeper, "cat/a.jpg");
-        assert_eq!((f.review.groups(), f.review.t_hash()), (1, 4));
+        assert_eq!((f.review.groups(), f.review.t_hash()), (1, 8));
     }
 
     #[test]

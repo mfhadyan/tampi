@@ -51,11 +51,11 @@ The three presets were set on 144 photo pairs from the RiceLeafDiseaseBD dataset
 
 | Preset | Precision | Recall |
 |---|---|---|
-| Strict | 1.000 | 0.752 |
-| Balanced | 0.958 | 0.867 |
+| Strict | 1.000 | 0.790 |
+| Balanced | 0.958 | 0.876 |
 | Loose | 0.888 | 0.905 |
 
-Precision is the share of flagged pairs that are real duplicates. Recall is the share of real duplicates that were flagged. At Balanced, 91 of the 105 duplicates were found, with 4 false matches.
+Precision is the share of flagged pairs that are real duplicates. Recall is the share of real duplicates that were flagged. At Balanced, 92 of the 105 duplicates were found, with 4 false matches.
 
 ### Speed
 
@@ -83,15 +83,15 @@ Compared with the version before the speed work, these folders scan 1.5 to 1.9 t
 - Met: every move writes a CSV log, and Undo restores the files.
 - Met: it works fully offline.
 - Met: it installs from installers built by CI.
-- Not met: grouping every synthetic variant with its source (section 9.1). That test is still ignored. Exact copies, JPEG q70 re-saves and brightness changes group with their source. Shifted, rotated and cropped copies often do not: at Loose, 73 of 176 fall out of their source's group, and at Balanced, 106 do.
+- Not met: grouping every synthetic variant with its source (section 9.1). That test is still ignored. Exact copies, JPEG q70 re-saves and brightness changes group with their source. Shifted, rotated and cropped copies often do not: at Loose, 41 of 176 fall out of their source's group, and at Balanced, 57 do. Most of these are 5% shifts.
 - Not met: the speed and memory goals for camera photos. Peak memory in Fast mode is 471 to 1,005 MB against a 400 MB goal (Light mode: 208 to 681 MB).
 - Not tested: a machine with 4 GB of RAM.
 
 ## How it works
 
 1. Tampi lists the images in each class (JPEG, PNG and WebP) and decodes each one once.
-2. It shrinks the image to 160 by 160 pixels and runs it through DINOv3 ViT-S/16, a vision model, with ONNX Runtime on the CPU. The model gives a 384-number embedding for the image. It also computes a 64-bit difference hash.
-3. Within each class, two images are a match if the cosine similarity of their embeddings reaches the preset's threshold (0.970, 0.955 or 0.940), or if their hashes differ in at most 4 bits. The hash rule catches exact and re-saved copies.
+2. It shrinks the image to 160 by 160 pixels and runs it through DINOv3 ViT-S/16, a vision model, with ONNX Runtime on the CPU. The model gives a 384-number embedding for the image. It also computes a 64-bit perceptual hash (PHash), a fingerprint of the image's coarse light and dark shapes.
+3. Within each class, two images are a match if the cosine similarity of their embeddings reaches the preset's threshold (0.970, 0.955 or 0.940), or if their hashes differ in at most 8 bits. The hash rule catches exact and re-saved copies, and many slightly shifted, cropped or rotated copies that the model scores too low.
 4. Matches are joined into groups. One photo per group is kept, by the Keep rule, and the rest are marked Move.
 5. Results are cached by path, size and modified time in the app's own data folder, never in your dataset.
 

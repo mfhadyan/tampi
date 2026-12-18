@@ -60,7 +60,7 @@ pub enum PairSource {
     LookAlike,
     /// Round 2: an image's most similar image at least [`MIN_FAR_GAP`] positions away.
     FarLookAlike,
-    /// Round 2: a near-identical dHash with an embedding below the duplicate threshold.
+    /// Round 2: a near-identical PHash with an embedding below the duplicate threshold.
     HashNear,
 }
 
@@ -149,7 +149,7 @@ pub fn suggest_pairs(names: &[String], embeddings: &[Embedding], per_class: usiz
 ///
 /// Up to `per_class / 2` *far look-alikes* (each image's most similar image at
 /// least [`MIN_FAR_GAP`] positions away in natural order, by descending
-/// cosine), then *hash-near* pairs to fill `per_class`: dHash Hamming ≤
+/// cosine), then *hash-near* pairs to fill `per_class`: PHash Hamming ≤
 /// [`HASH_GRID_MAX`] with cosine below `max_cosine`, by ascending Hamming, then
 /// ascending cosine, so the region the shipped hash rule decides comes first.
 /// Index pairs in `exclude` (`a < b`, e.g. already labelled) are never suggested.

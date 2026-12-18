@@ -213,15 +213,15 @@ mod tests {
         };
         let s = |dup, c: u32| ScoredPair { dup, cosine: c as f32 / 1000.0, hamming: 40 };
         let tampi = [s(true, 970), s(true, 930), s(false, 500), s(false, 800)];
-        let r = rows(&tampi, Thresholds { embed: 0.92, hash: 4 }, 3.0, &idd, &labels);
+        let r = rows(&tampi, Thresholds { embed: 0.92, hash: 8 }, 3.0, &idd, &labels);
         let c = |tp, fp, fn_, tn| Confusion { tp, fp, fn_, tn };
         let got: Vec<(&str, &str, Confusion)> =
             r.iter().map(|r| (r.method.as_str(), r.threshold.as_str(), r.confusion)).collect();
         assert_eq!(
             got,
             vec![
-                ("Tampi Balanced", "T_embed 0.920, T_hash 4", c(2, 0, 0, 2)),
-                ("Tampi best F1", "T_embed 0.930, T_hash 4", c(2, 0, 0, 2)),
+                ("Tampi Balanced", "T_embed 0.920, T_hash 8", c(2, 0, 0, 2)),
+                ("Tampi best F1", "T_embed 0.930, T_hash 8", c(2, 0, 0, 2)),
                 ("imagededup PHash default", "distance ≤ 10", c(1, 1, 1, 1)),
                 ("imagededup PHash best F1", "distance ≤ 14", c(2, 1, 0, 1)), // F1 0.8 beats 0.667 at ≤ 2
                 ("imagededup CNN default", "cosine ≥ 0.900", c(1, 0, 1, 2)),  // None = not detected → TN here

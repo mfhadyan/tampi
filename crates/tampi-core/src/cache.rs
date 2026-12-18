@@ -14,8 +14,8 @@ use crate::pipeline::ImageFeatures;
 use crate::scan::ImageEntry;
 use crate::{Error, Result};
 
-const SCHEMA_VERSION: i64 = 1;
-const COLUMNS: &str = "width, height, sharpness, dhash, timestamp, ts_source, embedding";
+const SCHEMA_VERSION: i64 = 2;
+const COLUMNS: &str = "width, height, sharpness, phash, timestamp, ts_source, embedding";
 
 pub struct FeatureCache {
     conn: Connection,
@@ -42,7 +42,7 @@ fn try_open(path: &Path) -> rusqlite::Result<Connection> {
     conn.execute_batch(&format!(
         "CREATE TABLE IF NOT EXISTS features (
            path TEXT PRIMARY KEY, size INTEGER NOT NULL, mtime_ns INTEGER NOT NULL, features_id TEXT NOT NULL,
-           width INTEGER NOT NULL, height INTEGER NOT NULL, sharpness REAL NOT NULL, dhash INTEGER NOT NULL,
+           width INTEGER NOT NULL, height INTEGER NOT NULL, sharpness REAL NOT NULL, phash INTEGER NOT NULL,
            timestamp INTEGER NOT NULL, ts_source INTEGER NOT NULL, embedding BLOB NOT NULL
          );
          PRAGMA user_version = {SCHEMA_VERSION};"
@@ -116,7 +116,7 @@ impl FeatureCache {
                 width: r.get(0)?,
                 height: r.get(1)?,
                 sharpness: r.get::<_, f64>(2)? as f32,
-                dhash: r.get::<_, i64>(3)? as u64,
+                phash: r.get::<_, i64>(3)? as u64,
                 timestamp: r.get(4)?,
                 timestamp_source: if r.get::<_, i64>(5)? == 0 { TimestampSource::Exif } else { TimestampSource::Mtime },
                 embedding,
@@ -147,7 +147,7 @@ impl FeatureCache {
                     f.width,
                     f.height,
                     f64::from(f.sharpness),
-                    f.dhash as i64,
+                    f.phash as i64,
                     f.timestamp,
                     ts_source,
                     blob
@@ -198,7 +198,7 @@ mod tests {
             width: 640,
             height: 480,
             sharpness: 12.5,
-            dhash: u64::MAX - 5, // top bit set: survives the i64 round trip
+            phash: u64::MAX - 5, // top bit set: survives the i64 round trip
             timestamp: -42,
             timestamp_source: TimestampSource::Mtime,
             embedding,

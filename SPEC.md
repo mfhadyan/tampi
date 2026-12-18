@@ -48,7 +48,7 @@ ML image datasets (first use case: plant leaf disease photos organized in class 
 | Inference | `ort` (ONNX Runtime, CPU execution provider) |
 | Model | **DINOv3 ViT-S/16** (`facebook/dinov3-vits16-pretrain-lvd1689m`), exported to ONNX |
 | Decoding | `image` crate; evaluate `zune-jpeg` / turbojpeg bindings for faster JPEG decode in M4 |
-| Hashing | `image_hasher` (64-bit dHash) |
+| Hashing | `image_hasher` (64-bit PHash: DCT, median) |
 | EXIF | `kamadak-exif` |
 | Cache | SQLite via `rusqlite` |
 | Trash | `trash` crate |
@@ -89,7 +89,7 @@ tampi/
 ### 6.2 Cache
 - Location: never inside a dataset. The app uses `cache.db` in its local app data folder; `tampi-bench run --cache <FILE>` takes any path outside the dataset root. See docs/superpowers/specs/2026-12-11-scan-speed-design.md.
 - Key: absolute path. A row is a hit only if file size, mtime (ns) and the features ID (`<model ID>+features-v<N>`) also match; otherwise that file alone is re-read and the row replaced.
-- Stored per image: width, height, sharpness, dHash (u64), timestamp and its source, embedding (384 × f32, L2-normalized). Skipped files are not stored.
+- Stored per image: width, height, sharpness, PHash (u64), timestamp and its source, embedding (384 × f32, L2-normalized). Skipped files are not stored.
 - A damaged or older-schema file is replaced; a cache that cannot be opened or written never stops a scan. Rows for files gone from the scanned root are pruned after each completed scan.
 - Thumbnails (256 px longest side, JPEG) in `<root>/.tampi/thumbs/`, generated lazily for review.
 
@@ -97,7 +97,7 @@ tampi/
 1. Decode once. Never hold more full-resolution decodes in memory than worker threads.
 2. **Embedding:** resize the whole image to 160×160 (see docs/superpowers/specs/2026-12-11-scan-speed-design.md; no crop — crops can hide the shifted region), RGB, ImageNet mean/std normalization, run DINOv3 ViT-S/16. Use the **CLS token** (index 0 of `last_hidden_state`, equal to `pooler_output`), then L2-normalize.
    - If patch-token pooling is ever added: tokens 1–4 are **register tokens** and must be skipped.
-3. **dHash:** 64-bit difference hash on grayscale.
+3. **PHash:** 64-bit perceptual hash on grayscale (DCT of the shrunk image, low frequencies against their median). It replaced dHash in features v2; see docs/benchmarks.md.
 4. **Sharpness:** variance of Laplacian on a 512 px-longest-side grayscale copy.
 5. **Timestamp:** EXIF `DateTimeOriginal`, falling back to file mtime.
 6. Batch inference: batch size per mode (§7). The model must accept dynamic batch.
@@ -107,7 +107,7 @@ tampi/
 - Brute-force cosine similarity via blocked matrix multiply on normalized embeddings (1k images ≈ 500k pairs; trivial).
 - A pair is a **duplicate candidate** if:
   - `cosine ≥ T_embed`, **or**
-  - `dHash Hamming distance ≤ T_hash` (catches exact/re-encoded copies cheaply).
+  - `PHash Hamming distance ≤ T_hash` (catches exact/re-encoded copies, and many small shifts, crops and rotations, cheaply). The calibrated presets use `T_hash = 8`.
 - Defaults are placeholders until calibration (§9): `T_embed = 0.92`, `T_hash = 4`.
 - UI sensitivity presets map to thresholds: **Strict / Balanced (default) / Loose**, plus an "Advanced" numeric field.
 

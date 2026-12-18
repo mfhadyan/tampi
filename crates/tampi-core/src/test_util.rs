@@ -70,7 +70,7 @@ pub fn write_png(root: &Path, rel: &str, img: &RgbImage) {
     std::fs::write(p, png_bytes(img)).unwrap();
 }
 
-/// An image record with the fields the cleanup rules look at; `dhash` is zero.
+/// An image record with the fields the cleanup rules look at; `phash` is zero.
 #[allow(clippy::too_many_arguments)]
 pub fn record(
     id: usize,
@@ -92,7 +92,7 @@ pub fn record(
         sharpness,
         timestamp,
         timestamp_source: crate::features::TimestampSource::Mtime,
-        dhash: crate::report::dhash_hex(0),
+        phash: crate::report::phash_hex(0),
     }
 }
 

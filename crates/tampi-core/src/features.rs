@@ -1,4 +1,4 @@
-//! Per-image features: dHash, sharpness, timestamp.
+//! Per-image features: PHash, sharpness, timestamp.
 
 use std::io::Cursor;
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -14,11 +14,13 @@ pub enum TimestampSource {
     Mtime,
 }
 
-/// 64-bit difference hash (`image_hasher` Gradient, 8×8). Same algorithm as
-/// imagededup's DHash (9×8 Lanczos, left-neighbour compare) but a different
-/// bit packing, so hex values from the two tools are not comparable.
-pub fn dhash(img: &RgbImage) -> u64 {
-    let hasher = HasherConfig::new().hash_alg(HashAlg::Gradient).hash_size(8, 8).to_hasher();
+/// 64-bit perceptual hash (`image_hasher` DCT preprocessing, median, 8×8): the
+/// classic PHash, keeping only coarse structure. It replaced dHash in features v2:
+/// at the same accuracy on the labelled pairs it links many more shifted, cropped
+/// and rotated copies (docs/benchmarks.md). Bit packing differs from imagededup's
+/// PHash, so hex values from the two tools are not comparable.
+pub fn phash(img: &RgbImage) -> u64 {
+    let hasher = HasherConfig::new().hash_alg(HashAlg::Median).preproc_dct().hash_size(8, 8).to_hasher();
     let hash = hasher.hash_image(img);
     let bytes: [u8; 8] = hash.as_bytes().try_into().expect("an 8x8 hash is 8 bytes");
     u64::from_be_bytes(bytes)
@@ -83,22 +85,22 @@ mod tests {
     use std::time::{Duration, UNIX_EPOCH};
 
     #[test]
-    fn dhash_identical_is_zero() {
+    fn phash_identical_is_zero() {
         let a = scene(256, 256);
-        assert_eq!(hamming(dhash(&a), dhash(&a.clone())), 0);
+        assert_eq!(hamming(phash(&a), phash(&a.clone())), 0);
     }
 
     #[test]
-    fn dhash_survives_jpeg_reencode() {
+    fn phash_survives_jpeg_reencode() {
         let a = scene(256, 256);
         let b = load_rgb(&jpeg_bytes(&a, 70)).unwrap();
-        assert!(hamming(dhash(&a), dhash(&b)) <= 4);
+        assert!(hamming(phash(&a), phash(&b)) <= 4);
     }
 
     #[test]
-    fn dhash_detects_mirror() {
+    fn phash_detects_mirror() {
         let a = scene(256, 256);
-        assert!(hamming(dhash(&a), dhash(&image::imageops::flip_horizontal(&a))) >= 20);
+        assert!(hamming(phash(&a), phash(&image::imageops::flip_horizontal(&a))) >= 20);
     }
 
     #[test]

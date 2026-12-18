@@ -26,11 +26,12 @@ pub const LOOSE_MIN_PRECISION_PCT: usize = 85;
 /// The hash sweep covers `0..=HASH_GRID_MAX`.
 pub const HASH_GRID_MAX: u32 = 12;
 /// Every preset keeps `T_hash` at this value; only `T_embed` is calibrated.
-/// SPEC §6.4 gives the hash rule one job, catching exact and re-encoded copies.
-/// In M1, larger values reached higher recall on the labelled pairs but linked
-/// clearly different leaves on the full Blast class (cosine down to 0.45 at
-/// Hamming 7–10). The sweep still reports `T_hash` 0..=12 for reference.
-pub const PRESET_HASH: u32 = 4;
+/// The hash is PHash (features v2). At 8 it catches exact and re-encoded copies
+/// and many small shifts, crops and rotations that the embedding misses. Larger
+/// values link clearly different leaves on the full Blast class: at PHash ≤ 16,
+/// one group chained 259 photos (dHash at 7–10 already did this in M1). The
+/// sweep still reports `T_hash` 0..=12 for reference.
+pub const PRESET_HASH: u32 = 8;
 
 const HEADER: [&str; 3] = ["path_a", "path_b", "label"];
 
@@ -530,37 +531,37 @@ mod tests {
         let p = choose_presets(&sweep(&graded_pairs())).unwrap();
         assert_eq!(
             (p.balanced.thresholds, p.balanced.confusion),
-            (Thresholds { embed: 0.895, hash: 4 }, Confusion { tp: 21, fp: 1, fn_: 19, tn: 40 })
+            (Thresholds { embed: 0.895, hash: PRESET_HASH }, Confusion { tp: 21, fp: 1, fn_: 19, tn: 40 })
         );
         assert_eq!(
             (p.strict.thresholds, p.strict.confusion),
-            (Thresholds { embed: 0.935, hash: 4 }, Confusion { tp: 13, fp: 0, fn_: 27, tn: 41 })
+            (Thresholds { embed: 0.935, hash: PRESET_HASH }, Confusion { tp: 13, fp: 0, fn_: 27, tn: 41 })
         );
         // 0.855 keeps precision at 29/34 = 0.853 >= 0.85 with more recall than 0.865 (27/31).
         assert_eq!(
             (p.loose.thresholds, p.loose.confusion),
-            (Thresholds { embed: 0.855, hash: 4 }, Confusion { tp: 29, fp: 5, fn_: 11, tn: 36 })
+            (Thresholds { embed: 0.855, hash: PRESET_HASH }, Confusion { tp: 29, fp: 5, fn_: 11, tn: 36 })
         );
         assert!(!p.strict_is_balanced);
     }
 
     #[test]
-    fn presets_keep_the_hash_at_4() {
-        // 20 dups at cosine 0.99; 10 dups caught only by the hash at Hamming 8 (cosine 0.65, below the grid);
-        // 25 negatives at cosine 0.60. A free hash reaches recall 1.0 at T_hash 8 with no false
+    fn presets_keep_the_hash_at_preset_hash() {
+        // 20 dups at cosine 0.99; 10 dups caught only by the hash at Hamming 10 (cosine 0.65, below the grid);
+        // 25 negatives at cosine 0.60. A free hash reaches recall 1.0 at T_hash 10 with no false
         // positive, but the presets keep T_hash at PRESET_HASH.
         let p = |dup, cosine: f32, hamming| ScoredPair { dup, cosine, hamming };
         let pairs: Vec<_> = (0..20)
             .map(|_| p(true, 0.99, 30))
-            .chain((0..10).map(|_| p(true, 0.65, 8)))
+            .chain((0..10).map(|_| p(true, 0.65, 10)))
             .chain((0..25).map(|_| p(false, 0.60, 30)))
             .collect();
         let points = sweep(&pairs);
-        assert!(points.iter().any(|q| q.thresholds.hash == 8 && q.confusion.tp == 30 && q.confusion.fp == 0));
+        assert!(points.iter().any(|q| q.thresholds.hash == 10 && q.confusion.tp == 30 && q.confusion.fp == 0));
         let presets = choose_presets(&points).unwrap();
         let hashes = (presets.strict.thresholds.hash, presets.balanced.thresholds.hash, presets.loose.thresholds.hash);
         assert_eq!(hashes, (PRESET_HASH, PRESET_HASH, PRESET_HASH));
-        assert_eq!(PRESET_HASH, 4);
+        assert_eq!(PRESET_HASH, 8);
         assert_eq!((presets.balanced.thresholds.embed, presets.balanced.confusion.tp), (0.990, 20));
     }
 

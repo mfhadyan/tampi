@@ -12,10 +12,10 @@ use crate::cache::FeatureCache;
 use crate::compare::{Thresholds, find_candidates};
 use crate::decode::{decode_bytes, read_file};
 use crate::encoder::{Embedding, Encoder, cosine};
-use crate::features::{TimestampSource, dhash, hamming, sharpness, timestamp};
+use crate::features::{TimestampSource, hamming, phash, sharpness, timestamp};
 use crate::group::group;
 use crate::preprocess::to_input_tensor;
-use crate::report::{Group, ImageRecord, PairScore, REPORT_VERSION, RunReport, RunSettings, Timings, dhash_hex};
+use crate::report::{Group, ImageRecord, PairScore, REPORT_VERSION, RunReport, RunSettings, Timings, phash_hex};
 use crate::scan::{ClassInfo, ImageEntry, SkipReason, SkippedFile, scan};
 use crate::{Error, Result};
 
@@ -72,7 +72,7 @@ pub struct RunConfig {
 }
 
 /// Bump whenever decoding, preprocessing or the stored feature values change.
-pub const FEATURES_VERSION: u32 = 1;
+pub const FEATURES_VERSION: u32 = 2;
 
 /// Names what a cached row was computed with: the model plus the feature code.
 pub fn features_id(model_id: &str) -> String {
@@ -103,7 +103,7 @@ struct Analyzed {
     width: u32,
     height: u32,
     sharpness: f32,
-    dhash: u64,
+    phash: u64,
     timestamp: i64,
     timestamp_source: TimestampSource,
     tensor: Vec<f32>,
@@ -124,7 +124,7 @@ fn analyze(entry: &ImageEntry) -> Outcome {
         width: decoded.width,
         height: decoded.height,
         sharpness: sharpness(&decoded.small),
-        dhash: dhash(&decoded.small),
+        phash: phash(&decoded.small),
         timestamp,
         timestamp_source,
         tensor: to_input_tensor(&decoded.small),
@@ -148,7 +148,7 @@ pub struct ImageFeatures {
     pub width: u32,
     pub height: u32,
     pub sharpness: f32,
-    pub dhash: u64,
+    pub phash: u64,
     pub timestamp: i64,
     pub timestamp_source: TimestampSource,
     pub embedding: Embedding,
@@ -180,7 +180,7 @@ fn features_of(a: &Analyzed, embedding: Embedding) -> ImageFeatures {
         width: a.width,
         height: a.height,
         sharpness: a.sharpness,
-        dhash: a.dhash,
+        phash: a.phash,
         timestamp: a.timestamp,
         timestamp_source: a.timestamp_source,
         embedding,
@@ -418,10 +418,10 @@ pub fn extract(
                     sharpness: f.sharpness,
                     timestamp: f.timestamp,
                     timestamp_source: f.timestamp_source,
-                    dhash: dhash_hex(f.dhash),
+                    phash: phash_hex(f.phash),
                 });
                 embeddings.push(f.embedding);
-                hashes.push(f.dhash);
+                hashes.push(f.phash);
             }
             Err(reason) => skipped.push(SkippedFile { rel_path: entry.rel_path.clone(), reason }),
         }
