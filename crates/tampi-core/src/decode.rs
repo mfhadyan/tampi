@@ -295,7 +295,7 @@ mod tests {
         assert_eq!(a.small.dimensions(), (512, 341));
         assert_eq!(f.small.dimensions(), (512, 341));
         assert!(mean_abs_diff(&a.small, &f.small) <= 3.0);
-        assert!(crate::features::hamming(crate::features::dhash(&a.small), crate::features::dhash(&f.small)) <= 4);
+        assert!(crate::features::hamming(crate::features::phash(&a.small), crate::features::phash(&f.small)) <= 4);
     }
 
     #[test]

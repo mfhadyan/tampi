@@ -249,7 +249,7 @@ duplicates and CNN's precision is 0.824.
 
 ### §9.1 at Loose
 
-2026-12-12: on the shipped model (DINOv3, 160 px) and presets, at Loose (0.940 / 4) 73 of 176 geometric variants fall out of their source's group (35 translate 5 %, 14 crop 8 %, 13 rotate +3°, 11 rotate −3°). At Balanced (0.955 / 4) every photometric variant pairs with its source, but 106 of 176 geometric variants fall out of their source's group (40 translate, 24 crop, 22 rotate −3°, 20 rotate +3°). The record below is from M1.
+2026-12-18: with PHash ≤ 8 (see "PHash in place of dHash" below), 41 of 176 fall out at Loose and 57 at Balanced. 2026-12-12: on the shipped model (DINOv3, 160 px) and presets, at Loose (0.940 / 4) 73 of 176 geometric variants fall out of their source's group (35 translate 5 %, 14 crop 8 %, 13 rotate +3°, 11 rotate −3°). At Balanced (0.955 / 4) every photometric variant pairs with its source, but 106 of 176 geometric variants fall out of their source's group (40 translate, 24 crop, 22 rotate −3°, 20 rotate +3°). The record below is from M1.
 
 The strict §9.1 test (`every_synthetic_variant_groups_with_its_source`) now
 runs at Loose (0.945 / 4), and still fails: 34 of 176 geometric variants fall
@@ -421,3 +421,82 @@ Background on Blast, two runs: 120.1 s and 110.2 s (mean 115.2 s), peak
 145 MB. The setup screen's time estimate uses 0.040, 0.041 and 0.087 s per
 photo for Fast, Light and Background, from these Blast runs. Camera photos take
 longer per photo, so the estimate is low for them.
+
+## PHash in place of dHash — 2026-12-18, tampi 0.1.0
+
+The hash rule now uses PHash (`image_hasher` DCT preprocessing, median, 8×8)
+at `T_hash` 8, in place of dHash (`Gradient`, 8×8) at 4. Features version 2,
+report version 2 and cache schema 2, so old caches and reports are not reused.
+Model and `T_embed` values are unchanged. Measured on this Mac (Apple chip),
+release build, Fast mode.
+
+### Labelled pairs
+
+`tampi-bench calibrate` on the same 144 pairs (105 `dup`, 39 `not_dup`). The
+sweep chose the same `T_embed` values as before:
+
+| Preset | Before (dHash ≤ 4) TP / FP | After (PHash ≤ 8) TP / FP | Precision | Recall | Chained negatives |
+|---|---|---|---|---|---|
+| Strict (0.970) | 79 / 0 | 83 / 0 | 1.000 | 0.790 | 2 (was 1) |
+| Balanced (0.955) | 91 / 4 | 92 / 4 | 0.958 | 0.876 | 4 |
+| Loose (0.940) | 95 / 12 | 95 / 12 | 0.888 | 0.905 | 13 |
+
+Hash alone, without the model, for reference (TP / FP):
+
+| Max distance | dHash | PHash |
+|---|---|---|
+| ≤ 4 | 53 / 0 | 45 / 0 |
+| ≤ 8 | 72 / 1 | 72 / 0 |
+| ≤ 10 | 79 / 1 | 78 / 1 |
+| ≤ 16 | 88 / 5 | 91 / 3 |
+
+PHash ≤ 16 alone matches the old Balanced on these pairs, but the pairs favour
+hashes: the 26 round-2 *hash-near* pairs were picked by dHash ≤ 12. The full
+class below shows why ≤ 16 is not used.
+
+### Synthetic variants (§9.1)
+
+Each of the 44 `fixtures/source` families in its own class. Geometric variants
+(of 176) that are not in their source's group:
+
+| Preset | dHash ≤ 4 | PHash ≤ 8 |
+|---|---|---|
+| Strict | 128 | 66 |
+| Balanced | 106 | 57 (34 translate, 16 crop, 7 rotate) |
+| Loose | 73 | 41 (28 translate, 9 crop, 4 rotate) |
+
+No group mixed two families. The photometric variants (copy, JPEG q70,
+brightness ±10 %) still pair with their source at every preset. The §9.1 test
+stays ignored: 5 % shifts are the main gap.
+
+### Full Blast class (1,326 photos)
+
+`tampi-bench run --class Blast`:
+
+| Preset | Photos grouped, before → after | Largest group, before → after |
+|---|---|---|
+| Strict | 440 → 571 | 15 → 16 |
+| Balanced | 598 → 661 | 16 → 16 |
+| Loose | 723 → 742 | 26 → 26 |
+
+At Balanced, 13 of the links that only the hash makes have cosine below 0.85
+(0.69 at the lowest). All 13 are 1 to 7 files apart. The 3 lowest
+(`blast_1122`/`1126`, `597`/`602`, `1051`/`1058`) were checked by eye: each is
+the same leaf and lesion, moved or zoomed a little, so a real duplicate that
+the embedding scores low. The other 10 were not checked.
+
+Hash-only links on the same class, as a chaining check (links with cosine
+below 0.80, largest group):
+
+| Hash rule | Links below 0.80 | Largest group |
+|---|---|---|
+| dHash ≤ 10 | 37 | 102 |
+| dHash ≤ 16 | 1,254 | 509 |
+| PHash ≤ 10 | 5 | 17 |
+| PHash ≤ 16 | 204 | 259 |
+
+### Speed
+
+1.70 ms per image for dHash and 1.75 ms for PHash, on the 255 calibration
+images after decoding (10 passes). The model takes about 40 ms per image, so
+the change does not affect scan time.

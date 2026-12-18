@@ -98,7 +98,7 @@ pub fn score(data: &CalibrationData, features: &[FeatureResult]) -> Result<Vec<S
         .iter()
         .map(|&(a, b, dup)| {
             let (fa, fb) = (features[a].as_ref().unwrap(), features[b].as_ref().unwrap());
-            ScoredPair { dup, cosine: cosine(&fa.embedding, &fb.embedding), hamming: hamming(fa.dhash, fb.dhash) }
+            ScoredPair { dup, cosine: cosine(&fa.embedding, &fb.embedding), hamming: hamming(fa.phash, fb.phash) }
         })
         .collect())
 }
@@ -119,7 +119,7 @@ fn dense(data: &CalibrationData, features: &[FeatureResult]) -> Dense {
         if let Ok(f) = f {
             dense_of[i] = d.embeddings.len();
             d.embeddings.push(f.embedding);
-            d.hashes.push(f.dhash);
+            d.hashes.push(f.phash);
             let class = data.scan.classes.iter().position(|c| c.name == entry.class).unwrap_or(usize::MAX);
             d.class_ids.push(class as u32);
         }

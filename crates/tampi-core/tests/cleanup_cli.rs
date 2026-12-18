@@ -31,7 +31,7 @@ fn record(id: usize, rel: &str, side: u32, size: u64) -> ImageRecord {
         sharpness: 10.0,
         timestamp: 0,
         timestamp_source: TimestampSource::Mtime,
-        dhash: "0000000000000000".into(),
+        phash: "0000000000000000".into(),
     }
 }
 

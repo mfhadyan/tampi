@@ -146,7 +146,7 @@ pub fn cmd_pairs_suggest(
             {
                 names.push(entry.rel_path.clone());
                 embeddings.push(f.embedding);
-                hashes.push(f.dhash);
+                hashes.push(f.phash);
             }
         }
         let suggested = match &round {

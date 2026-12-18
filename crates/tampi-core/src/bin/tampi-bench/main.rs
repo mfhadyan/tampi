@@ -95,7 +95,7 @@ enum Command {
         /// Advanced: cosine threshold in [-1, 1], overriding the preset's.
         #[arg(long, value_parser = parse_t_embed)]
         t_embed: Option<f32>,
-        /// Advanced: dHash Hamming threshold in 0..=64, overriding the preset's.
+        /// Advanced: PHash Hamming threshold in 0..=64, overriding the preset's.
         #[arg(long, value_parser = clap::value_parser!(u32).range(0..=64))]
         t_hash: Option<u32>,
         /// Also pair images from different classes.
