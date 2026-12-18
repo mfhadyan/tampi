@@ -111,7 +111,7 @@ Quit the dev build when you are done.
 
 This checks the DMG the way a user gets it. The installer is a draft release on GitHub, so open it from the Releases page while signed in. Do not copy the model into the app: it is inside.
 
-1. **Download.** Open the draft release for the rc tag in a browser and download `Tampi_1.0.0_aarch64.dmg` from there. Do not use `gh`: only a browser download gets the quarantine flag, and without it macOS never blocks the app, so step 3 would check nothing.
+1. **Download.** Open the draft release for the rc tag in a browser and download `Tampi_<version>_aarch64.dmg` (for example `Tampi_1.1.0_aarch64.dmg`) from there. Do not use `gh`: only a browser download gets the quarantine flag, and without it macOS never blocks the app, so step 3 would check nothing.
 2. **Launch from the DMG window.** Open the DMG and double-click Tampi in its window. This first launch will be blocked. Do step 3 now. Then double-click Tampi in the DMG window again. It runs from the mounted DMG, a read-only volume. Home should open with no model warning. Quit it.
 3. **Open Anyway.** The app is ad hoc signed and not notarized. The Open Anyway button appears in System Settings → Privacy & Security only after a blocked launch. Scroll down, click Open Anyway next to Tampi, then confirm with Open. macOS may ask for your Mac password or Touch ID. Note what the block looked like and whether it matched the release notes.
 4. **Copy to Applications.** Drag Tampi to Applications, eject the DMG, and launch Tampi from Applications (or the Dock). Home should open with no model warning. Note whether macOS blocked it again.

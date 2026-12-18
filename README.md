@@ -34,7 +34,7 @@ The installers are not signed, so both systems warn you the first time.
 
    The footer shows the image count and an estimate of the time. The estimate is based on 1 MP photos, so it is low for camera photos.
 3. **Scanning.** Shows progress and time left. You can Pause, Resume and Cancel. Closing the window loses the scan.
-4. **Review.** Pairs to check come first, least similar first. For each pair you can keep both (K), swap which photo stays (S), or press Space to see the pair large. Changing the sensitivity regroups at once, without a new scan. Move N files moves everything marked Move.
+4. **Review.** Pairs to check come first, least similar first. For each pair you can keep both (K), swap which photo stays (S), or press Space to see the pair large, filling the window. A pair you have moved past turns grey and says Reviewed, and the list shows how many of its pairs you have reviewed. Changing the sensitivity regroups at once, without a new scan, and clears those marks. Move N files moves everything marked Move.
 5. **Done.** Shows how many files moved and where. Scan again looks at what is left, and a second pass finds more. Open folder opens the duplicates folder. Undo puts the files back, after asking.
 
 ![Review, with one pair selected: the original is kept and its brightened copy is moved](docs/images/review.png)
