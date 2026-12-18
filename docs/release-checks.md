@@ -1,6 +1,6 @@
 # Release checks
 
-These are the checks run on the installers that GitHub Actions built for v1.0.0, before the release was published. The plan for them is Task 6 and Task 7 of `docs/superpowers/plans/2026-12-12-v1-release.md`.
+These are the checks run on the installers that GitHub Actions built for v1.0.0 and v1.1.0, before each release was published. The plan for the v1.0.0 checks is Task 6 and Task 7 of `docs/superpowers/plans/2026-12-12-v1-release.md`; v1.1.0 repeats the Windows ones and adds what changed.
 
 ## Windows
 
@@ -64,6 +64,31 @@ Installer: `Tampi_1.0.0_x64-setup.exe` from the v1.0.0-rc.5 draft, 97,483,495 by
 | Network | 621 samples over 14.5 minutes, the scan included: no TCP connections and no UDP endpoints, from Tampi or any process under it. |
 | Uninstall (`uninstall.exe /S`) | Exit 0. The install folder, the Start menu shortcut and the HKCU uninstall entry are gone. As with Tauri's default uninstaller, the app's data stays: `recent.json` in `%APPDATA%\app.tampi.desktop`, and `cache.db` and the WebView2 folder in `%LOCALAPPDATA%\app.tampi.desktop`. The interactive uninstaller offers to delete them. |
 
+### v1.1.0-rc.1
+
+Installer: `Tampi_1.1.0_x64-setup.exe` from the v1.1.0-rc.1 draft, 97,724,803 bytes, SHA-256 `594ff4b2fc3907c6d453b8e815e5abf287bbfd1e1cf9eaf95e64227fb01e90b3`, the same digest GitHub lists for the asset. WebView2 runtime 159.0.4402.55.
+
+The owner had installed 1.0.0 by hand into `D:\Program Files\test_tampi\Tampi`, and the silent installer reused that folder, so this pass checks an upgrade from 1.0.0. It ran from an ordinary terminal, and Tampi was started from its Start menu shortcut. The real AppData still held 1.0.0's scan cache: schema version 1, a `dhash` column, and 724 rows, none of them for the test folder.
+
+| Check | Result |
+|---|---|
+| Silent install (`/S`) | Exit 0. The folder holds the same five files as 1.0.0, now with `tampi-app.exe` 37,930,496 B (product version 1.1.0); no file is left over from 1.0.0. The HKCU uninstall entry reads "Tampi 1.1.0". |
+| Start from the Start menu | Home opens with no missing-model line. |
+| Window | Opened at y=37 with its bottom at 795, inside the 824 px work area, as in rc.5. Setup's footer and Review's Move button were in view without maximizing. |
+| Folder picker | Picked by the owner: the Select Folder dialog reopened at the deleted rc.5 test folder, and Windows' "Location is not available" message blocked Claude's input in the dialog. Picking `D:\tampi-check\rc` opened Setup with Leaf smut, 724 images. |
+| Scan (Balanced, Fast) | Under 35 s. Review read "70 groups · 204 to move · 68 stay", with 101 look-alikes and 204 pairs, and the photos loaded. 1.0.0 gave 64 groups, 192 to move and 47 stay on the same folder; the difference is the PHash rule (#11). |
+| Cache rebuilt | After the scan the cache had schema version 2, a `phash` column, features id `dinov3-vits16-cls-160-v1+features-v2`, and 724 rows, all for the test folder. 1.0.0's rows were gone. |
+| Reviewed marks | After ↓ twice, the two pairs above the cursor turned grey with "✓ Reviewed", and the header read "2 of 101 reviewed". |
+| Large view | Space showed the pair across the whole window, both photos side by side, with focus on Close. Esc closed it. |
+| Move | "204 files moved", 520 images left; the disk agreed (520 in the dataset, 204 plus the plan and log in `rc_duplicates`). Nothing new appeared in the dataset. |
+| Open folder on Done | Explorer opened `rc_duplicates`. |
+| Drag and drop | By the owner: it works. |
+| Undo | Asks "Put back 204 files?", then "204 files restored". The dataset has 724 files again, and its listing hash is `ec9ff44f…a11a65`, the same as before the scan. |
+| Rescan from the cache | Under 4 s, the same counts; the reviewed count starts again at 0. |
+| Closing with edits | After one Keep both, the close button asks "Discard 1 change?". Keep editing leaves the edit in place (203 to move, 1 kept back). Closing again and choosing Discard closes the app, and its process exits. |
+| Network | 422 samples over 8 minutes 38 seconds, from launch to exit, covering the scan, Move, Undo, the rescan and the close: no TCP connections and no UDP endpoints, from Tampi or any of the up to 8 processes under it. |
+| Uninstall | Not run: the uninstaller is unchanged since rc.5, and 1.1.0 stays installed for the owner. |
+
 ## macOS
 
 Machine: MacBook Air (M1, MacBookAir10,1, 7-core GPU), macOS 26.7.3 (25G342), WebKit 21624.5.1.11.3. The built-in Retina display is 2560x1600, scaled to look like 1680x1050 (backing scale 2); below the 31 pt menu bar the visible area is 1680x1019.
@@ -104,3 +129,7 @@ What went wrong:
 - **The evidence file name carries no state.** Scanning, Paused and the Cancel dialog all write `scanning-*`, so each pair of files had to be moved into a folder per state before the next press.
 
 The settings changed for this run (Appearance, Keyboard navigation, Reduce motion) were set back afterward: Appearance Dark, Keyboard navigation off, Reduce motion off.
+
+### v1.1.0-rc.1
+
+The owner ran the macOS check on the v1.1.0-rc.1 DMG and reports that it passed. The step-by-step results were not recorded here.
