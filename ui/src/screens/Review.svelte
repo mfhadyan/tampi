@@ -3,7 +3,7 @@
   import { apply, imageUrl, review, setStays, swap, type ApplyResult, type Dataset, type ReviewData, type Row, type Sensitivity, type Settings } from '../lib/api'
   import { count, files } from '../lib/format'
   import { dropFocus, keyAct } from '../lib/keys'
-  import { changeCount, counts, defaultView, list, PAGE_SIZE, PAGE_SIZES, pageCount, pageFirst, pageOf, pageRows, pairKey, replaceGroup, replaceRow, restRows, step, swapNote, type View } from '../lib/review'
+  import { changeCount, counts, defaultView, leave, list, PAGE_SIZE, PAGE_SIZES, pageCount, pageFirst, pageOf, pageRows, pairKey, replaceGroup, replaceRow, restRows, step, swapNote, type View } from '../lib/review'
   import Confirm from '../components/Confirm.svelte'
   import Info from '../components/Info.svelte'
   import LargeView from '../components/LargeView.svelte'
@@ -23,6 +23,7 @@
   let view = $state<View>({ kind: 'all' })
   let cursor = $state<string | null>(null)
   let notes = $state<Record<string, string>>({})
+  let seen = $state.raw(new Set<string>()) // pairKeys of the reviewed pairs, while Review is open
   let sens = $state(settings.sensitivity)
   let size = $state<number>(PAGE_SIZE)
   let busy = $state<'' | 'regroup' | 'move'>('')
@@ -41,6 +42,7 @@
   const page = $derived(pageOf(shown, cursor, size))
   const visible = $derived(pageRows(shown, page, size))
   const n = $derived(changeCount(original, rows))
+  const reviewed = $derived(shown.filter((r) => seen.has(pairKey(r))).length)
   $effect(() => {
     changes = n
   })
@@ -63,7 +65,7 @@
   const same = (a: View, b: View) => a.kind === b.kind && (a.kind !== 'class' || a.name === (b as typeof a).name)
 
   function load(d: ReviewData) {
-    ;[rows, original, tHash, groups, notes] = [d.rows, d.rows, d.t_hash, d.groups, {}]
+    ;[rows, original, tHash, groups, notes, seen] = [d.rows, d.rows, d.t_hash, d.groups, {}, new Set()] // a regroup makes new groups, so the old marks mean nothing
     show(defaultView(d.rows, d.t_hash))
   }
   // svelte-ignore state_referenced_locally
@@ -74,6 +76,14 @@
     await tick()
     queue.querySelector('.row.cur')?.scrollIntoView({ block: 'nearest' })
   }
+
+  // The ring leaving a pair marks it reviewed. Opening another list moves the ring without marking (show).
+  function moveTo(key: string | null) {
+    seen = leave(seen, cursor, key)
+    cursor = key
+  }
+  // Keep both, Swap and Space mark the pair they act on.
+  const mark = (r: Row) => (seen = leave(seen, pairKey(r), null))
 
   // Clicking the list you are on is not a change: it keeps your page.
   const go = (v: View) => same(v, view) || show(v)
@@ -87,7 +97,7 @@
   // Page turns put the ring on the page's first pair and the list back at its top.
   function goPage(p: number): boolean {
     if (p < 1 || p > pages) return false
-    cursor = pageFirst(shown, p, size)
+    moveTo(pageFirst(shown, p, size))
     if (queue) queue.scrollTop = 0
     return true
   }
@@ -109,11 +119,13 @@
 
   const keep = (r: Row) =>
     edit(async () => {
+      mark(r)
       rows = replaceRow(rows, await setStays(r.rel_path, !r.kept_back))
     })
 
   const swapPair = (r: Row) =>
     edit(async () => {
+      mark(r)
       const after = replaceGroup(rows, r.group_id, await swap(r.group_id, r.rel_path))
       const note = swapNote(rows, after, r.group_id)
       const { [pairKey(r)]: _, ...others } = notes
@@ -183,14 +195,17 @@
     if (dropFocus(act, t)) el.blur()
     if (act === 'prev' || act === 'next') {
       const was = page
-      cursor = step(shown, cursor, act === 'next' ? 1 : -1)
+      moveTo(step(shown, cursor, act === 'next' ? 1 : -1))
       if (page > was && queue) queue.scrollTop = 0 // a new page opens at its top, above its first row
       reveal()
     } else if (act === 'pageprev' || act === 'pagenext') goPage(page + (act === 'pagenext' ? 1 : -1))
     else if (!current) return
     else if (act === 'keep') keep(current)
     else if (act === 'swap') swapPair(current)
-    else large.show(current)
+    else {
+      mark(current)
+      large.show(current)
+    }
   }
 </script>
 
@@ -223,6 +238,7 @@
       <div class="qhead">
         <h3>{title(view)}</h3>
         {#if view.kind === 'lookalikes'}<Info label="About look-alikes" text="These look alike, but their pixels differ. Every mistake in your labelled pairs was in this list, so check from the top until mistakes stop showing up." />{/if}
+        <span class="seen-n num">{count(reviewed)} of {count(shown.length)} reviewed</span>
         <span class="grow"></span>
         <span class="lbl" aria-hidden="true">Per page</span>
         <Info label="About pairs per page" text="How many pairs one page lists. Move still applies to every pair in the plan, not only this page." />
@@ -230,7 +246,7 @@
       </div>
       {#each visible as r (pairKey(r))}
         {@const key = pairKey(r)}
-        <PairRow row={r} cur={key === cursor} low={r.hamming > tHash} note={notes[key] ?? null} disabled={busy !== ''} onselect={() => (cursor = key)} onkeep={() => keep(r)} onswap={() => swapPair(r)} />
+        <PairRow row={r} cur={key === cursor} low={r.hamming > tHash} note={notes[key] ?? null} seen={seen.has(key)} disabled={busy !== ''} onselect={() => moveTo(key)} onkeep={() => keep(r)} onswap={() => swapPair(r)} />
       {/each}
       {#if rest.length > 0 && page === pages}
         <div class="rest">
