@@ -89,6 +89,20 @@ The owner had installed 1.0.0 by hand into `D:\Program Files\test_tampi\Tampi`, 
 | Network | 422 samples over 8 minutes 38 seconds, from launch to exit, covering the scan, Move, Undo, the rescan and the close: no TCP connections and no UDP endpoints, from Tampi or any of the up to 8 processes under it. |
 | Uninstall | Not run: the uninstaller is unchanged since rc.5, and 1.1.0 stays installed for the owner. |
 
+### v1.1.0-rc.2
+
+Installer: `Tampi_1.1.0_x64-setup.exe` from the v1.1.0-rc.2 draft, 97,764,181 bytes, SHA-256 `12de38addac9bdd3fa7b46b2183a896562ac30b165d843eb13c1d016e02a5571`, the same digest GitHub lists for the asset. rc.2 differs from rc.1 only in the app icon (35060e6), so rc.1's checks above still stand and this pass looks only at the icon. It installed silently over rc.1 in `D:\Program Files\test_tampi\Tampi` from an ordinary terminal, and Tampi was started from its Start menu shortcut.
+
+| Check | Result |
+|---|---|
+| Silent install (`/S`) | The installer finished: `uninstall.exe` and the Start menu shortcut were rewritten at install time, `tampi-app.exe` is 37,926,912 B (product version 1.1.0), and the HKCU uninstall entry reads "Tampi 1.1.0". Its exit code was not captured: the wrapper script printing it was cut short, though the installer itself ran to the end. |
+| Icon in `tampi-app.exe` | The 16, 24, 32, 48 and 256 px icons Windows extracts from the installed exe are pixel-identical to the frames of `src-tauri/icons/icon.ico`. The shell's icon lookup returns the new icon for the exe and for the Start menu shortcut. |
+| Start menu | "Recently added" shows Tampi with the new icon. |
+| Title bar | The new icon. |
+| Taskbar | At first the old striped icon: Explorer still held rc.1's icon in memory for the same exe path. After a shell "associations changed" notification (`SHChangeNotify(SHCNE_ASSOCCHANGED)`) and a restart of Tampi, it shows the new icon. Tauri's installer sends that notification only when it registers file types, and Tampi registers none, so an upgrade from 1.0.0 shows the old taskbar icon until Explorer refreshes (at the next sign-in at the latest). A fresh install is not affected. |
+| Apps list | The uninstall entry's `DisplayIcon` is `tampi-app.exe`, so it carries the new icon. |
+| Installer and uninstaller icons | NSIS's stock icon on both `Tampi_1.1.0_x64-setup.exe` and `uninstall.exe`. `bundle.windows.nsis.installerIcon` is not set, so every Tampi installer so far has shown it. |
+
 ## macOS
 
 Machine: MacBook Air (M1, MacBookAir10,1, 7-core GPU), macOS 26.7.3 (25G342), WebKit 21624.5.1.11.3. The built-in Retina display is 2560x1600, scaled to look like 1680x1050 (backing scale 2); below the 31 pt menu bar the visible area is 1680x1019.
