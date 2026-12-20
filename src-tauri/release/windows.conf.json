@@ -1,3 +1,5 @@
 { "bundle": { "active": true, "targets": ["nsis"],
     "resources": { "../models/dinov3-vits16.onnx": "models/dinov3-vits16.onnx", "../LICENSE-DINOv3": "models/LICENSE-DINOv3", "../target/bundle-extra/DirectML.dll": "DirectML.dll" },
-    "windows": { "nsis": { "installMode": "currentUser" } } } }
+    "windows": { "nsis": { "installMode": "currentUser",
+      "installerIcon": "icons/icon.ico", "uninstallerIcon": "icons/icon.ico",
+      "installerHooks": "release/windows-hooks.nsh" } } } }

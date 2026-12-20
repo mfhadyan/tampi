@@ -107,8 +107,8 @@
 .side button:hover{background:var(--surface)} .side button[aria-current]{background:var(--surface);font-weight:600;box-shadow:inset 3px 0 var(--accent)}
 .side .nm{min-width:0;overflow:hidden;text-overflow:ellipsis} .side .h3{margin:16px 10px 6px} .side button:disabled{cursor:default;opacity:.55}
 .side .n{color:var(--muted);font-variant-numeric:tabular-nums;font-weight:400}
-.queue{padding:16px 22px;min-height:0;overflow:auto;overscroll-behavior:contain;scrollbar-gutter:stable}
-.qhead{display:flex;align-items:center;gap:8px;margin:2px 0 12px} .qhead h3{margin:0;font-size:15px}
+.queue{padding:16px 22px;min-height:0;overflow:auto;overscroll-behavior:contain;scrollbar-gutter:stable;scroll-padding-top:50px} /* keeps scrollIntoView from parking the ringed row under the pinned .qhead (47.6px measured at 1024 and 1440 wide); shortcut: a fixed value, measure again if the header grows */
+.qhead{display:flex;align-items:center;gap:8px;margin:2px 0 0;padding:0 0 12px;position:sticky;top:-16px;z-index:1;background:var(--bg)} .qhead h3{margin:0;font-size:15px}
 .row{display:grid;grid-template-columns:1fr 1fr 200px;gap:10px;padding:10px;border-radius:var(--r);border:1px solid var(--line);background:var(--surface);margin-bottom:10px}
 .qhead .lbl{color:var(--muted);font-size:13px}
 .pager{display:flex;align-items:center;justify-content:center;gap:16px;margin-top:14px;color:var(--muted);font-size:14px}

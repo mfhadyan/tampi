@@ -77,13 +77,13 @@
     queue.querySelector('.row.cur')?.scrollIntoView({ block: 'nearest' })
   }
 
-  // The ring leaving a pair marks it reviewed. Opening another list moves the ring without marking (show).
+  // Moving down marks the pair the ring leaves; moving up does not. Opening another list moves the ring without marking (show).
   function moveTo(key: string | null) {
-    seen = leave(seen, cursor, key)
+    seen = leave(seen, shown, cursor, key)
     cursor = key
   }
   // Keep both, Swap and Space mark the pair they act on.
-  const mark = (r: Row) => (seen = leave(seen, pairKey(r), null))
+  const mark = (r: Row) => (seen = leave(seen, shown, pairKey(r), null))
 
   // Clicking the list you are on is not a change: it keeps your page.
   const go = (v: View) => same(v, view) || show(v)

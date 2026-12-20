@@ -1,6 +1,6 @@
 # Release checks
 
-These are the checks run on the installers that GitHub Actions built for v1.0.0, before the release was published. The plan for them is Task 6 and Task 7 of `docs/superpowers/plans/2026-12-12-v1-release.md`.
+These are the checks run on the installers that GitHub Actions built for v1.0.0 and v1.1.0, before each release was published. The plan for the v1.0.0 checks is Task 6 and Task 7 of `docs/superpowers/plans/2026-12-12-v1-release.md`; v1.1.0 repeats the Windows ones and adds what changed.
 
 ## Windows
 
@@ -64,6 +64,63 @@ Installer: `Tampi_1.0.0_x64-setup.exe` from the v1.0.0-rc.5 draft, 97,483,495 by
 | Network | 621 samples over 14.5 minutes, the scan included: no TCP connections and no UDP endpoints, from Tampi or any process under it. |
 | Uninstall (`uninstall.exe /S`) | Exit 0. The install folder, the Start menu shortcut and the HKCU uninstall entry are gone. As with Tauri's default uninstaller, the app's data stays: `recent.json` in `%APPDATA%\app.tampi.desktop`, and `cache.db` and the WebView2 folder in `%LOCALAPPDATA%\app.tampi.desktop`. The interactive uninstaller offers to delete them. |
 
+### v1.1.0-rc.1
+
+Installer: `Tampi_1.1.0_x64-setup.exe` from the v1.1.0-rc.1 draft, 97,724,803 bytes, SHA-256 `594ff4b2fc3907c6d453b8e815e5abf287bbfd1e1cf9eaf95e64227fb01e90b3`, the same digest GitHub lists for the asset. WebView2 runtime 159.0.4402.55.
+
+The owner had installed 1.0.0 by hand into `D:\Program Files\test_tampi\Tampi`, and the silent installer reused that folder, so this pass checks an upgrade from 1.0.0. It ran from an ordinary terminal, and Tampi was started from its Start menu shortcut. The real AppData still held 1.0.0's scan cache: schema version 1, a `dhash` column, and 724 rows, none of them for the test folder.
+
+| Check | Result |
+|---|---|
+| Silent install (`/S`) | Exit 0. The folder holds the same five files as 1.0.0, now with `tampi-app.exe` 37,930,496 B (product version 1.1.0); no file is left over from 1.0.0. The HKCU uninstall entry reads "Tampi 1.1.0". |
+| Start from the Start menu | Home opens with no missing-model line. |
+| Window | Opened at y=37 with its bottom at 795, inside the 824 px work area, as in rc.5. Setup's footer and Review's Move button were in view without maximizing. |
+| Folder picker | Picked by the owner: the Select Folder dialog reopened at the deleted rc.5 test folder, and Windows' "Location is not available" message blocked Claude's input in the dialog. Picking `D:\tampi-check\rc` opened Setup with Leaf smut, 724 images. |
+| Scan (Balanced, Fast) | Under 35 s. Review read "70 groups · 204 to move · 68 stay", with 101 look-alikes and 204 pairs, and the photos loaded. 1.0.0 gave 64 groups, 192 to move and 47 stay on the same folder; the difference is the PHash rule (#11). |
+| Cache rebuilt | After the scan the cache had schema version 2, a `phash` column, features id `dinov3-vits16-cls-160-v1+features-v2`, and 724 rows, all for the test folder. 1.0.0's rows were gone. |
+| Reviewed marks | After ↓ twice, the two pairs above the cursor turned grey with "✓ Reviewed", and the header read "2 of 101 reviewed". |
+| Large view | Space showed the pair across the whole window, both photos side by side, with focus on Close. Esc closed it. |
+| Move | "204 files moved", 520 images left; the disk agreed (520 in the dataset, 204 plus the plan and log in `rc_duplicates`). Nothing new appeared in the dataset. |
+| Open folder on Done | Explorer opened `rc_duplicates`. |
+| Drag and drop | By the owner: it works. |
+| Undo | Asks "Put back 204 files?", then "204 files restored". The dataset has 724 files again, and its listing hash is `ec9ff44f…a11a65`, the same as before the scan. |
+| Rescan from the cache | Under 4 s, the same counts; the reviewed count starts again at 0. |
+| Closing with edits | After one Keep both, the close button asks "Discard 1 change?". Keep editing leaves the edit in place (203 to move, 1 kept back). Closing again and choosing Discard closes the app, and its process exits. |
+| Network | 422 samples over 8 minutes 38 seconds, from launch to exit, covering the scan, Move, Undo, the rescan and the close: no TCP connections and no UDP endpoints, from Tampi or any of the up to 8 processes under it. |
+| Uninstall | Not run: the uninstaller is unchanged since rc.5, and 1.1.0 stays installed for the owner. |
+
+### v1.1.0-rc.2
+
+Installer: `Tampi_1.1.0_x64-setup.exe` from the v1.1.0-rc.2 draft, 97,764,181 bytes, SHA-256 `12de38addac9bdd3fa7b46b2183a896562ac30b165d843eb13c1d016e02a5571`, the same digest GitHub lists for the asset. rc.2 differs from rc.1 only in the app icon (35060e6), so rc.1's checks above still stand and this pass looks only at the icon. It installed silently over rc.1 in `D:\Program Files\test_tampi\Tampi` from an ordinary terminal, and Tampi was started from its Start menu shortcut.
+
+| Check | Result |
+|---|---|
+| Silent install (`/S`) | The installer finished: `uninstall.exe` and the Start menu shortcut were rewritten at install time, `tampi-app.exe` is 37,926,912 B (product version 1.1.0), and the HKCU uninstall entry reads "Tampi 1.1.0". Its exit code was not captured: the wrapper script printing it was cut short, though the installer itself ran to the end. |
+| Icon in `tampi-app.exe` | The 16, 24, 32, 48 and 256 px icons Windows extracts from the installed exe are pixel-identical to the frames of `src-tauri/icons/icon.ico`. The shell's icon lookup returns the new icon for the exe and for the Start menu shortcut. |
+| Start menu | "Recently added" shows Tampi with the new icon. |
+| Title bar | The new icon. |
+| Taskbar | At first the old striped icon: Explorer still held rc.1's icon in memory for the same exe path. After a shell "associations changed" notification (`SHChangeNotify(SHCNE_ASSOCCHANGED)`) and a restart of Tampi, it shows the new icon. Tauri's installer sends that notification only when it registers file types, and Tampi registers none, so an upgrade from 1.0.0 shows the old taskbar icon until Explorer refreshes (at the next sign-in at the latest). A fresh install is not affected. |
+| Apps list | The uninstall entry's `DisplayIcon` is `tampi-app.exe`, so it carries the new icon. |
+| Installer and uninstaller icons | NSIS's stock icon on both `Tampi_1.1.0_x64-setup.exe` and `uninstall.exe`. `bundle.windows.nsis.installerIcon` is not set, so every Tampi installer so far has shown it. |
+
+### v1.1.0-rc.3
+
+rc.3 (86f223e) sets the installer and uninstaller icons and adds a post-install hook that sends `SHChangeNotify(SHCNE_ASSOCCHANGED)`. Its CI build was not installed; rc.4 carries the same installer changes and was checked instead (below). Before tagging, a local build with the same release config was tested: its installer icon matched `icon.ico`, and after an upgrade from rc.1 the taskbar showed the new icon at once.
+
+### v1.1.0-rc.4
+
+Installer: `Tampi_1.1.0_x64-setup.exe` from the v1.1.0-rc.4 draft, 97,766,826 bytes, SHA-256 `633edf4067a5bb795fd6f1aa3d780859b5f5a7587df967ed93b7dd131f064459`, the same digest GitHub lists for the asset. rc.4 adds the Review fixes (860cb5d) to rc.3. The upgrade was tested from rc.1, so Explorer started out holding the old icon: rc.1 was installed silently, Explorer was told to reload icons, and Tampi was started from the Start menu. The taskbar showed rc.1's striped icon. Then Tampi was closed and rc.4 was installed silently over it.
+
+| Check | Result |
+|---|---|
+| Silent install (`/S`) | Exit code 0. `uninstall.exe` was rewritten at install time and is 92,218 B, up from rc.1's 80,954 B with the hook. `tampi-app.exe` is 37,926,912 B. |
+| Taskbar after the upgrade | Tampi, started from the Start menu with no manual refresh, showed the new icon on the taskbar at once. |
+| Installer, uninstaller and app icons | The 16, 24, 32, 48 and 256 px icons Windows extracts from `Tampi_1.1.0_x64-setup.exe`, `uninstall.exe` and `tampi-app.exe` are pixel-identical to the frames of `src-tauri/icons/icon.ico`: 15 of 15. The Start menu shortcut points at `tampi-app.exe`. |
+| Title bar | The new icon. |
+| Review counts | The 724-image Leaf smut folder (`D:\tampi-check\rc`, Balanced, Fast) gave 70 groups · 204 to move · 68 stay, 101 look-alikes, the same as rc.1. Nothing was moved; the folder still holds 724 files. |
+| Review marks | ↓ ↓ ↑ read "2 of 101 reviewed". The ringed pair (the one gone back to) showed in full colour with no label, and the pair above it was grey. Six more ↓ read "7 of 101 reviewed". |
+| Pinned count | The list header ("Look-alikes", the count, Per page) stayed at the top of the list as it scrolled. The ringed pair always sat fully below it. |
+
 ## macOS
 
 Machine: MacBook Air (M1, MacBookAir10,1, 7-core GPU), macOS 26.7.3 (25G342), WebKit 21624.5.1.11.3. The built-in Retina display is 2560x1600, scaled to look like 1680x1050 (backing scale 2); below the 31 pt menu bar the visible area is 1680x1019.
@@ -104,3 +161,36 @@ What went wrong:
 - **The evidence file name carries no state.** Scanning, Paused and the Cancel dialog all write `scanning-*`, so each pair of files had to be moved into a folder per state before the next press.
 
 The settings changed for this run (Appearance, Keyboard navigation, Reduce motion) were set back afterward: Appearance Dark, Keyboard navigation off, Reduce motion off.
+
+### v1.1.0-rc.1
+
+The owner ran the macOS check on the v1.1.0-rc.1 DMG and reports that it passed. The step-by-step results were not recorded here.
+
+### v1.1.0-rc.4
+
+DMG: `Tampi_1.1.0_aarch64.dmg` from the v1.1.0-rc.4 draft, downloaded in Firefox, 94,013,655 bytes, SHA-256 `e102f6240b36c61bfd87a2ae87fd579ca8dff87532b2e1b390be594c626c5b9c`, the same digest GitHub lists for the asset. The DMG and the copy in Applications carry the quarantine flag. The app is signed ad hoc, and `spctl --assess` rejects it as not notarized, as the release notes say. The copy in Applications is identical to the app in the DMG (`diff -r`). rc.4 adds the Review fixes (860cb5d) to rc.3, and rc.3 adds the icon (35060e6), so this pass covers the installed-app steps of `docs/app.md`, the icon and Review's marks. The dev build steps were not run again: the UI changes since rc.5 are in Review only.
+
+The data was the same 724-image class folder (Leaf smut), in two fresh copies.
+
+| Step | Result |
+|---|---|
+| 1. Download | By the owner, in Firefox, from the "Tampi 1.1.0-rc.4" draft. |
+| 2. Launch from the DMG window | By the owner. The first launch was blocked; after Open Anyway, Home showed no model warning. |
+| 3. Open Anyway | By the owner, in Privacy & Security. It matched the release notes. |
+| 4. Copy to Applications | By the owner. Launched from Applications, macOS did not block it again, and Home showed no model warning. The window opened centered at 1280x721, x=200, y=181, as in rc.5. Setup's footer ("724 images · under 1 min" and Scan) and Review's "Move 204 files" were in view without resizing. |
+| Icon | The Dock, Finder (Applications, icon view) and Apps (macOS 26's Launchpad, checked by the owner) show the new T on its own amber squircle. macOS 26 did not put it on a grey tile. The mounted DMG's volume on the desktop shows the same icon. |
+| 5. Network watch | No connection from Tampi or WebKit (below). |
+| 6. Wi-Fi off | By the owner, with Wi-Fi off: a scan, Move and Undo worked and gave the same counts. That run rescanned the first copy (Scan again on Done), so its features came from the cache; the second copy was not scanned. Its log lists the same 204 moves as the run in step 7. Wi-Fi is back on. |
+| 7. Scan, Move, Undo | Scan (Balanced, Fast) of a fresh copy: "70 groups · 204 to move · 69 stay", Look-alikes 101, All pairs 204. Windows rc.1 and rc.4 gave 68 stay on the same folder (below). Move: "204 files moved", 520 images left; the disk agreed (520 in the dataset, 204 images plus the plan and log in the duplicates folder). Undo asked "Put back 204 files?", then "204 files restored". The folder's hash was `234bdaed7aa1029208e899ab8a955ba8bfad12bd` over 724 files before the Move and the same after each Undo, the same as for rc.5. |
+| Review marks | ↓ ↓ ↑ read "2 of 101 reviewed". The ringed pair (the one gone back to) showed in full colour with no label, and the pair above it was grey with "✓ Reviewed". Six more ↓ read "7 of 101 reviewed", as on Windows. Space opened the pair across the whole window with focus on Close; Esc closed it, and the count read 8, since Space marks the pair it acts on. |
+| Pinned count | The list header ("Look-alikes", the count, Per page) stayed at the top of the list as it scrolled, and the ringed pair sat fully below it. |
+| 8. The four manual checks | All four pass: the folder picker opens Setup with Leaf smut, 724 images; a folder dragged from Finder highlights the drop zone in amber and opens Setup; Open folder on Done opens Finder at the duplicates folder; after one Keep both, the close button asks "Discard 1 change?", Keep editing keeps the edit (203 to move, 1 kept back), and Discard closes the app and its process exits. |
+
+Network. Safari, Mail and the other apps that show web pages were quit first. The `lsof` loop of `docs/app.md` ran from 18:27:41 to 18:30:32: 35 samples over 2 minutes 51 seconds. They covered Tampi's launch, the scan of 724 images, the marks and the large view, the Move and the Undo. Every line it printed was a timestamp: no connection from Tampi or from any WebKit process.
+
+What differed:
+
+- **69 stay on the Mac, 68 on Windows.** The group and move counts match (70 groups, 204 to move, 101 look-alikes), but one more image stays on the Mac. For 1.0.0 both systems gave 47 stay. The cause was not looked into. A likely one is a pair near the threshold whose similarity differs in the last digits between the Mac's ONNX Runtime and DirectML on Windows.
+- **The plan file says `"tampi_version": "0.1.0"`.** The plan in the duplicates folder's `.tampi` folder carries the `tampi-core` crate's version, not the app's 1.1.0. This was the same in 1.0.0 and changes nothing the app does.
+
+No System Settings were changed for this pass.
