@@ -165,3 +165,32 @@ The settings changed for this run (Appearance, Keyboard navigation, Reduce motio
 ### v1.1.0-rc.1
 
 The owner ran the macOS check on the v1.1.0-rc.1 DMG and reports that it passed. The step-by-step results were not recorded here.
+
+### v1.1.0-rc.4
+
+DMG: `Tampi_1.1.0_aarch64.dmg` from the v1.1.0-rc.4 draft, downloaded in Firefox, 94,013,655 bytes, SHA-256 `e102f6240b36c61bfd87a2ae87fd579ca8dff87532b2e1b390be594c626c5b9c`, the same digest GitHub lists for the asset. The DMG and the copy in Applications carry the quarantine flag. The app is signed ad hoc, and `spctl --assess` rejects it as not notarized, as the release notes say. The copy in Applications is identical to the app in the DMG (`diff -r`). rc.4 adds the Review fixes (860cb5d) to rc.3, and rc.3 adds the icon (35060e6), so this pass covers the installed-app steps of `docs/app.md`, the icon and Review's marks. The dev build steps were not run again: the UI changes since rc.5 are in Review only.
+
+The data was the same 724-image class folder (Leaf smut), in two fresh copies.
+
+| Step | Result |
+|---|---|
+| 1. Download | By the owner, in Firefox, from the "Tampi 1.1.0-rc.4" draft. |
+| 2. Launch from the DMG window | By the owner. The first launch was blocked; after Open Anyway, Home showed no model warning. |
+| 3. Open Anyway | By the owner, in Privacy & Security. It matched the release notes. |
+| 4. Copy to Applications | By the owner. Launched from Applications, macOS did not block it again, and Home showed no model warning. The window opened centered at 1280x721, x=200, y=181, as in rc.5. Setup's footer ("724 images · under 1 min" and Scan) and Review's "Move 204 files" were in view without resizing. |
+| Icon | The Dock, Finder (Applications, icon view) and Apps (macOS 26's Launchpad, checked by the owner) show the new T on its own amber squircle. macOS 26 did not put it on a grey tile. The mounted DMG's volume on the desktop shows the same icon. |
+| 5. Network watch | No connection from Tampi or WebKit (below). |
+| 6. Wi-Fi off | By the owner, with Wi-Fi off: a scan, Move and Undo worked and gave the same counts. That run rescanned the first copy (Scan again on Done), so its features came from the cache; the second copy was not scanned. Its log lists the same 204 moves as the run in step 7. Wi-Fi is back on. |
+| 7. Scan, Move, Undo | Scan (Balanced, Fast) of a fresh copy: "70 groups · 204 to move · 69 stay", Look-alikes 101, All pairs 204. Windows rc.1 and rc.4 gave 68 stay on the same folder (below). Move: "204 files moved", 520 images left; the disk agreed (520 in the dataset, 204 images plus the plan and log in the duplicates folder). Undo asked "Put back 204 files?", then "204 files restored". The folder's hash was `234bdaed7aa1029208e899ab8a955ba8bfad12bd` over 724 files before the Move and the same after each Undo, the same as for rc.5. |
+| Review marks | ↓ ↓ ↑ read "2 of 101 reviewed". The ringed pair (the one gone back to) showed in full colour with no label, and the pair above it was grey with "✓ Reviewed". Six more ↓ read "7 of 101 reviewed", as on Windows. Space opened the pair across the whole window with focus on Close; Esc closed it, and the count read 8, since Space marks the pair it acts on. |
+| Pinned count | The list header ("Look-alikes", the count, Per page) stayed at the top of the list as it scrolled, and the ringed pair sat fully below it. |
+| 8. The four manual checks | All four pass: the folder picker opens Setup with Leaf smut, 724 images; a folder dragged from Finder highlights the drop zone in amber and opens Setup; Open folder on Done opens Finder at the duplicates folder; after one Keep both, the close button asks "Discard 1 change?", Keep editing keeps the edit (203 to move, 1 kept back), and Discard closes the app and its process exits. |
+
+Network. Safari, Mail and the other apps that show web pages were quit first. The `lsof` loop of `docs/app.md` ran from 18:27:41 to 18:30:32: 35 samples over 2 minutes 51 seconds. They covered Tampi's launch, the scan of 724 images, the marks and the large view, the Move and the Undo. Every line it printed was a timestamp: no connection from Tampi or from any WebKit process.
+
+What differed:
+
+- **69 stay on the Mac, 68 on Windows.** The group and move counts match (70 groups, 204 to move, 101 look-alikes), but one more image stays on the Mac. For 1.0.0 both systems gave 47 stay. The cause was not looked into. A likely one is a pair near the threshold whose similarity differs in the last digits between the Mac's ONNX Runtime and DirectML on Windows.
+- **The plan file says `"tampi_version": "0.1.0"`.** The plan in the duplicates folder's `.tampi` folder carries the `tampi-core` crate's version, not the app's 1.1.0. This was the same in 1.0.0 and changes nothing the app does.
+
+No System Settings were changed for this pass.
