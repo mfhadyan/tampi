@@ -20,7 +20,7 @@
     <span>{row.class}</span>
     <span class="name">{fileName(row.keeper)}<br />{fileName(row.rel_path)}</span>
     {#if note}<span class="note">{note}</span>{/if}
-    {#if seen}<span class="seen-l"><svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><path d="M2.5 6.5l2.2 2.2 4.8-5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" /></svg>Reviewed</span>{/if}
+    {#if seen && !cur}<span class="seen-l"><svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><path d="M2.5 6.5l2.2 2.2 4.8-5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" /></svg>Reviewed</span>{/if}
     <div class="acts">
       <button type="button" class="btn secondary sm" {disabled} onclick={onkeep}>{row.kept_back ? 'Move it' : 'Keep both'} <span class="kbd">K</span></button>
       <button type="button" class="btn secondary sm" {disabled} onclick={onswap}>Swap <span class="kbd">S</span></button>

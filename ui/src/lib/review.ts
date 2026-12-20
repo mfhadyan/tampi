@@ -67,9 +67,14 @@ export function step(rows: Row[], key: string | null, delta: 1 | -1): string | n
   return pairKey(rows[Math.min(rows.length - 1, Math.max(0, i + delta))])
 }
 
-/** The ring leaving a pair marks it reviewed: `from` joins the set when the ring moves to another pair. */
-export const leave = (seen: Set<string>, from: string | null, to: string | null): Set<string> =>
-  from === null || from === to || seen.has(from) ? seen : new Set(seen).add(from)
+/** The ring leaving a pair marks it reviewed only when it moves down the list (or the list empties): going up never marks. */
+export function leave(seen: Set<string>, rows: Row[], from: string | null, to: string | null): Set<string> {
+  if (from === null || seen.has(from)) return seen
+  const i = rows.findIndex((r) => pairKey(r) === from)
+  if (i < 0) return seen
+  const j = to === null ? rows.length : rows.findIndex((r) => pairKey(r) === to)
+  return j > i ? new Set(seen).add(from) : seen
+}
 
 export const PAGE_SIZES = [20, 50, 100] as const
 export const PAGE_SIZE = 50

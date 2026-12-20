@@ -73,16 +73,22 @@ describe('review', () => {
     expect(defaultView(rows, 4)).toEqual({ kind: 'lookalikes' })
   })
 
-  it('leave marks the pair the ring left', () => {
+  it('leave marks the pair the ring left going down', () => {
+    const r = [row({ group_id: 1, rel_path: 'a' }), row({ group_id: 2, rel_path: 'b' }), row({ group_id: 3, rel_path: 'c' })]
+    const k = r.map(pairKey)
     const none = new Set<string>()
-    const one = leave(none, 'a', 'b')
-    expect([...one]).toEqual(['a'])
-    expect(none.size).toBe(0) // the old set is not changed, so Svelte sees a new one
-    expect(leave(one, 'b', 'a')).toEqual(new Set(['a', 'b']))
-    expect(leave(one, 'a', 'b')).toBe(one) // already marked: the same set, no re-render
-    expect(leave(none, 'a', 'a')).toBe(none) // clicking the ringed pair again is not leaving it
-    expect(leave(none, null, 'a')).toBe(none) // no ring yet
-    expect(leave(none, 'a', null)).toEqual(new Set(['a'])) // an empty list after a swap or keep
+    const one = leave(none, r, k[0], k[1])
+    expect([...one]).toEqual([k[0]]) // ↓ marks the pair left
+    expect(none.size).toBe(0) // a new set, so Svelte sees it
+    expect(leave(none, r, k[1], k[0])).toBe(none) // ↑ marks nothing
+    expect(leave(none, r, k[0], k[2])).toEqual(new Set([k[0]])) // a click further down marks only the pair left
+    expect(leave(none, r, k[2], k[0])).toBe(none) // a click further up marks nothing
+    expect(leave(one, r, k[0], k[1])).toBe(one) // already marked: the same set
+    expect(leave(one, r, k[1], k[0])).toBe(one) // going back up never unmarks
+    expect(leave(none, r, k[0], k[0])).toBe(none) // clicking the ringed pair again
+    expect(leave(none, r, null, k[0])).toBe(none) // no ring yet
+    expect(leave(none, r, k[2], null)).toEqual(new Set([k[2]])) // K/S/Space, or a list emptied by them
+    expect(leave(none, r, 'gone', k[1])).toBe(none) // a pair not in the list
   })
 
   describe('pages', () => {
