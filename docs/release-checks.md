@@ -103,6 +103,24 @@ Installer: `Tampi_1.1.0_x64-setup.exe` from the v1.1.0-rc.2 draft, 97,764,181 by
 | Apps list | The uninstall entry's `DisplayIcon` is `tampi-app.exe`, so it carries the new icon. |
 | Installer and uninstaller icons | NSIS's stock icon on both `Tampi_1.1.0_x64-setup.exe` and `uninstall.exe`. `bundle.windows.nsis.installerIcon` is not set, so every Tampi installer so far has shown it. |
 
+### v1.1.0-rc.3
+
+rc.3 (86f223e) sets the installer and uninstaller icons and adds a post-install hook that sends `SHChangeNotify(SHCNE_ASSOCCHANGED)`. Its CI build was not installed; rc.4 carries the same installer changes and was checked instead (below). Before tagging, a local build with the same release config was tested: its installer icon matched `icon.ico`, and after an upgrade from rc.1 the taskbar showed the new icon at once.
+
+### v1.1.0-rc.4
+
+Installer: `Tampi_1.1.0_x64-setup.exe` from the v1.1.0-rc.4 draft, 97,766,826 bytes, SHA-256 `633edf4067a5bb795fd6f1aa3d780859b5f5a7587df967ed93b7dd131f064459`, the same digest GitHub lists for the asset. rc.4 adds the Review fixes (860cb5d) to rc.3. The upgrade was tested from rc.1, so Explorer started out holding the old icon: rc.1 was installed silently, Explorer was told to reload icons, and Tampi was started from the Start menu. The taskbar showed rc.1's striped icon. Then Tampi was closed and rc.4 was installed silently over it.
+
+| Check | Result |
+|---|---|
+| Silent install (`/S`) | Exit code 0. `uninstall.exe` was rewritten at install time and is 92,218 B, up from rc.1's 80,954 B with the hook. `tampi-app.exe` is 37,926,912 B. |
+| Taskbar after the upgrade | Tampi, started from the Start menu with no manual refresh, showed the new icon on the taskbar at once. |
+| Installer, uninstaller and app icons | The 16, 24, 32, 48 and 256 px icons Windows extracts from `Tampi_1.1.0_x64-setup.exe`, `uninstall.exe` and `tampi-app.exe` are pixel-identical to the frames of `src-tauri/icons/icon.ico`: 15 of 15. The Start menu shortcut points at `tampi-app.exe`. |
+| Title bar | The new icon. |
+| Review counts | The 724-image Leaf smut folder (`D:\tampi-check\rc`, Balanced, Fast) gave 70 groups · 204 to move · 68 stay, 101 look-alikes, the same as rc.1. Nothing was moved; the folder still holds 724 files. |
+| Review marks | ↓ ↓ ↑ read "2 of 101 reviewed". The ringed pair (the one gone back to) showed in full colour with no label, and the pair above it was grey. Six more ↓ read "7 of 101 reviewed". |
+| Pinned count | The list header ("Look-alikes", the count, Per page) stayed at the top of the list as it scrolled. The ringed pair always sat fully below it. |
+
 ## macOS
 
 Machine: MacBook Air (M1, MacBookAir10,1, 7-core GPU), macOS 26.7.3 (25G342), WebKit 21624.5.1.11.3. The built-in Retina display is 2560x1600, scaled to look like 1680x1050 (backing scale 2); below the 31 pt menu bar the visible area is 1680x1019.
