@@ -70,11 +70,20 @@
 
 <div class="home">
   <div class="left">
-    <p class="word">Tampi</p>
+    <div class="intro">
+      <p class="word">Tampi</p>
+      <p>Finds near-duplicate photos in a dataset and moves the extras to a separate folder.</p>
+    </div>
     <div class="drop" class:over>
-      Drop a dataset folder here
+      Drop a dataset folder here, one subfolder per class
       <button type="button" class="btn primary" disabled={blocked} onclick={choose}>Open folder</button>
     </div>
+    <ol class="steps">
+      <li>Choose a dataset folder.</li>
+      <li>Review the pairs Tampi finds.</li>
+      <li>Move the extras. You can undo it.</li>
+    </ol>
+    <p class="fhelp">Works offline. Nothing is deleted.</p>
     {#if blocked && status}
       <p class="err" role="alert">Tampi's model is missing from {status.path}. Reinstall Tampi, or set TAMPI_MODEL to a model file.</p>
     {:else if error}
@@ -84,6 +93,7 @@
   </div>
   <div class="right">
     <p class="h3">Recent</p>
+    {#if ready && recents.length === 0}<p class="empty">Folders you open will be listed here.</p>{/if}
     {#each recents as r (r.root)}
       <div class="rwrap">
         <button type="button" class="recent" disabled={r.missing || blocked} onclick={() => openRoot(r.root)}>
@@ -94,7 +104,7 @@
           </span>
           {#if r.missing}<span class="tag stay">Missing</span>{/if}
         </button>
-        {#if r.missing}<button type="button" class="btn ghost sm" onclick={() => remove(r.root)}>Remove</button>{/if}
+        {#if r.missing}<button type="button" class="btn ghost sm" title="Takes it off this list. No files are touched." onclick={() => remove(r.root)}>Remove</button>{/if}
       </div>
     {/each}
   </div>

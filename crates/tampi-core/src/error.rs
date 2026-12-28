@@ -18,6 +18,13 @@ pub enum Error {
     Calibration(String),
     #[error("cleanup: {0}")]
     Cleanup(String),
+    /// A move that stopped after some files had moved. `dest` has no trailing separator, so it cannot escape the
+    /// closing quote in a shell.
+    #[error(
+        "cleanup: {cause}; {moved} files were moved before this error; log: {}; undo with: tampi-bench undo \"{}\"",
+        .log.display(), .dest.display()
+    )]
+    Interrupted { cause: String, moved: usize, log: PathBuf, dest: PathBuf },
     #[error("cache: {0}")]
     Cache(String),
     #[error("cancelled")]

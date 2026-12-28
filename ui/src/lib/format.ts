@@ -5,6 +5,9 @@ const RATE: Record<Mode, number> = { fast: 0.04, light: 0.041, background: 0.087
 
 export const count = (n: number) => n.toLocaleString('en-US')
 export const pct = (cosine: number) => `${(cosine * 100).toFixed(1)}%`
+export const images = (n: number) => `${count(n)} ${n === 1 ? 'image' : 'images'}`
+/** Photos directly in the dataset folder are in the scan's `(root)` class. */
+export const className = (name: string) => (name === '(root)' ? 'Not in a subfolder' : name)
 export const files = (n: number) => `${count(n)} ${n === 1 ? 'file' : 'files'}`
 
 const mins = (seconds: number) => Math.ceil(seconds / 60)

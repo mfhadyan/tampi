@@ -44,8 +44,8 @@ export type Row = {
   src: string
   keeper_src: string
 }
-export type ReviewData = { root: string; dest: string; groups: number; t_hash: number; rows: Row[] }
-export type ApplyResult = { moved: number; skipped: Skip[]; dest: string; images_left: number; warning: string | null }
+export type ReviewData = { root: string; dest: string; groups: number; t_hash: number; rows: Row[]; unreadable: Skip[] }
+export type ApplyResult = { moved: number; skipped: Skip[]; dest: string; images_left: number; warning: string | null; error: string | null; can_undo: boolean }
 export type UndoResult = { restored: number; skipped: Skip[] }
 
 /** What the user chose on Setup; shared by Setup, Scanning, Review and Done. */
@@ -73,6 +73,8 @@ export const swap = (groupId: number, newKeeper: string) =>
   invoke<Row[]>('swap', { group_id: groupId, new_keeper: newKeeper })
 export const apply = () => invoke<ApplyResult>('apply')
 export const undo = (dest: string) => invoke<UndoResult>('undo', { dest })
+/** How many files Undo would put back from `dest`. */
+export const lastMove = (dest: string) => invoke<number>('last_move', { dest })
 export const openPath = (path: string) => invoke<void>('open_path', { path })
 
 export const imageUrl = (path: string) => convertFileSrc(path)

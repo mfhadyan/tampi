@@ -1,6 +1,6 @@
 # UI evidence
 
-Every UI rule in `docs/superpowers/specs/2026-11-30-desktop-ui-design.md` is proven by a measurement, not by looking. The checks live in `ui/src/lib/evidence.ts` (dev only, never in a production build). `tampiEvidence()` measures the current screen; `tampiEvidence.focused()` reads the focus outline after a real Tab press; `tampiScrollTest()` scrolls Review's list.
+Every UI rule is proven by a measurement, not by looking. The checks live in `ui/src/lib/evidence.ts` (dev only, never in a production build). `tampiEvidence()` measures the current screen; `tampiEvidence.focused()` reads the focus outline after a real Tab press; `tampiScrollTest()` scrolls Review's list.
 
 How to run (Tasks 9, 10, 12 and 13 repeat it on their screens):
 

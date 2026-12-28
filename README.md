@@ -1,10 +1,18 @@
 # Tampi
 
-Tampi finds near-duplicate images in an ML image dataset and moves the extras to a separate folder for you to review. It is made for datasets laid out as one folder per class. It runs on your own computer, offline. Nothing is deleted, and Undo puts every file back.
+[![CI](https://github.com/mfhadyan/tampi/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/mfhadyan/tampi/actions/workflows/ci.yml)
+
+Image datasets fill up with near-duplicates: burst shots, re-saved copies, slightly cropped or brightened versions. A model then sees the same picture twice, and a train/test split can leak.
+
+Tampi finds them and moves the extras to a separate folder, after you review them. It is a desktop app for datasets with one folder per class, and it runs offline on your own computer.
 
 ![Setup, Scanning, Review and Done](docs/images/tour.gif)
 
-Photos taken a second apart, re-saved copies and slightly cropped or brightened versions all count as near-duplicates. If they stay in a dataset, a model sees the same picture twice, and a train/test split can leak.
+- **Finds copies that differ in pixels.** On 144 hand-labelled photo pairs it found 92 of the 105 duplicates, with 4 false matches. The thresholds were chosen on those same pairs, so expect somewhat less on your data.
+- **Runs without a GPU.** It scanned 9,769 photos of about 1 MP in 8.4 minutes on a laptop with a 4-core processor from 2015, with a peak of 235 MB of memory.
+- **Never deletes a file.** Each move is logged before it happens, and Undo puts the files back.
+
+Built with Rust, Tauri, Svelte and DINOv3 (through ONNX Runtime).
 
 ## Install
 
@@ -34,12 +42,12 @@ The installers are not signed, so both systems warn you the first time.
 
    The footer shows the image count and an estimate of the time. The estimate is based on 1 MP photos, so it is low for camera photos.
 3. **Scanning.** Shows progress and time left. You can Pause, Resume and Cancel. Closing the window loses the scan.
-4. **Review.** Pairs to check come first, least similar first. For each pair you can keep both (K), swap which photo stays (S), or press Space to see the pair large, filling the window. A pair you have moved down past turns grey and says Reviewed, and the list shows how many of its pairs you have reviewed. Changing the sensitivity regroups at once, without a new scan, and clears those marks. Move N files moves everything marked Move.
+4. **Review.** The Check these first list opens first, least similar pairs at the top. For each pair you can keep both (K), keep the other one instead (S), or press Space to see the pair large, filling the window. A pair you have moved down past turns grey and says Reviewed, and the list shows how many of its pairs you have reviewed. Changing the sensitivity regroups at once, without a new scan, and clears those marks. Move N files moves everything marked Move.
 5. **Done.** Shows how many files moved and where. Scan again looks at what is left, and a second pass finds more. Open folder opens the duplicates folder. Undo puts the files back, after asking.
 
-![Review, with one pair selected: the original is kept and its brightened copy is moved](docs/images/review.png)
+![Review, with one pair selected: two close shots of the same plant, one marked Keep and one marked Move](docs/images/review.png)
 
-Tampi writes nothing inside your dataset folder. Moved files keep their class subfolder inside the duplicates folder, and the move log is in the duplicates folder, under `.tampi/`. Done's Undo only works until you leave that screen. After you leave Done, you can move the files back by hand from the duplicates folder: they keep their class subfolders, and the CSV log under `.tampi/` lists each original path. With a source build, `tampi-bench undo` does it for you; see [docs/cleanup.md](docs/cleanup.md).
+Tampi writes nothing inside your dataset folder. Moved files keep their class subfolder inside the duplicates folder, and the move log is in the duplicates folder, under `.tampi/`. After you leave Done, open the dataset again and choose the same Move to folder: Setup then offers Undo last move. The CSV log under `.tampi/` lists each original path. With a source build, `tampi-bench undo` does the same; see [docs/cleanup.md](docs/cleanup.md).
 
 ## How well it works
 
@@ -73,19 +81,14 @@ Camera photos are slower. This table is the Fast against Light comparison run (m
 
 Compared with the version before the speed work, these folders scan 1.5 to 1.9 times faster. The aim was 4 times. The peak memory of Fast mode on camera photos is 471 to 1,005 MB against a 400 MB goal (Light mode: 208 to 681 MB). Those figures come from the before and after run; the Fast peaks in the table above are from the later comparison run, so they differ.
 
-### Against SPEC.md section 13
+### Limits
 
-[SPEC.md](SPEC.md) lists the v1 acceptance criteria. Status:
+- Shifted, rotated and cropped copies are often missed. In a synthetic test, 57 of 176 altered copies fell out of their source's group at Balanced, and 41 at Loose. Exact copies, re-saves and brightness changes were all grouped.
+- Large camera photos use more memory than planned: 471 to 1,005 MB at peak in Fast mode, against a goal of 400 MB. Light mode used 208 to 681 MB.
+- An image that needs more than 512 MB of memory to open is skipped and listed as unreadable (about 1 GB for JPEGs).
+- It has not been tested on a machine with 4 GB of RAM.
 
-- Met: precision of at least 0.95 at Balanced on the calibration pairs (0.958).
-- Met: no dataset images are committed to the repository.
-- Met: no code path deletes a file permanently. A test guards this.
-- Met: every move writes a CSV log, and Undo restores the files.
-- Met: it works fully offline.
-- Met: it installs from installers built by CI.
-- Not met: grouping every synthetic variant with its source (section 9.1). That test is still ignored. Exact copies, JPEG q70 re-saves and brightness changes group with their source. Shifted, rotated and cropped copies often do not: at Loose, 41 of 176 fall out of their source's group, and at Balanced, 57 do. Most of these are 5% shifts.
-- Not met: the speed and memory goals for camera photos. Peak memory in Fast mode is 471 to 1,005 MB against a 400 MB goal (Light mode: 208 to 681 MB).
-- Not tested: a machine with 4 GB of RAM.
+[docs/acceptance.md](docs/acceptance.md) checks the project against its original goals, and [docs/case-study.md](docs/case-study.md) explains the main design decisions.
 
 ## How it works
 

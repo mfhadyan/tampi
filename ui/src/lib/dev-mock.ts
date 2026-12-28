@@ -33,7 +33,9 @@ export const settings: Settings = {
 
 // ?state=skips: a long skipped list after the move and after an undo; ?state=warning adds a warning line.
 const skips = (n: number) => Array.from({ length: n }, (_, i) => ({ path: `${names[i % 6]}/${names[i % 6]}_${2000 + i}.jpg`, reason: i % 2 ? 'the file changed since the scan' : 'a file with that name is already in the folder' }))
-export const result: ApplyResult = { moved: 91, skipped: state === 'skips' ? skips(300) : [], dest: settings.dest, images_left: 7624, warning: state === 'warning' ? 'The folder is on another drive, so the move may take longer than usual.' : null }
+// ?state=failed: stopped after 3 files; ?state=failed0: stopped before any file, so there is no Undo; ?state=lastmove: Setup offers Undo; ?state=unreadable: Review lists 3 broken images.
+const stopped = state === 'failed' || state === 'failed0' || state === 'applyerr'
+export const result: ApplyResult = { error: stopped ? 'Could not move Blast/Blast_1000.jpg: the file is open in another program.' : null, can_undo: state !== 'failed0', moved: state === 'failed0' ? 0 : stopped ? 3 : 91, skipped: state === 'skips' ? skips(300) : [], dest: settings.dest, images_left: 7624, warning: state === 'warning' ? 'The folder is on another drive, so the move may take longer than usual.' : null }
 
 const recents: Recent[] = state === 'missing' ? all() : all().filter((r) => !r.missing)
 function all(): Recent[] { return [
@@ -68,12 +70,13 @@ function rowsFresh(sensitivity = settings.sensitivity): Row[] {
 let rows = rowsFresh()
 const swapped = new Map<number, Row[]>() // a group's rows before its swap: a second swap restores them
 
-const review = () => ({ root, dest: settings.dest, groups: new Set(rows.map((r) => r.group_id)).size, t_hash: 4, rows: rows.map((r) => ({ ...r })) })
+const review = () => ({ root, dest: settings.dest, groups: new Set(rows.map((r) => r.group_id)).size, t_hash: 4, rows: rows.map((r) => ({ ...r })), unreadable: state === 'unreadable' ? skips(3).map((s) => ({ ...s, reason: 'not a usable image: truncated JPEG: no end-of-image marker' })) : [] })
 export const reviewData = review
 
 // ?state=slowedit: Keep both and Swap answer after 800 ms, so a Back or sensitivity change can land while one is in flight
 const later = <T>(v: T) => (state === 'slowedit' ? new Promise<T>((r) => setTimeout(() => r(v), 800)) : v)
 
+let undone = false
 let paused = false
 let cancelled = false
 
@@ -150,9 +153,10 @@ export function installMock() {
         return later(next.map((r) => ({ ...r })))
       }
       case 'apply':
-        if (state === 'applyerr') throw 'Could not move Blast/Blast_1000.jpg: the file is open in another program. 3 files were moved before this error.'
         return new Promise((r) => setTimeout(() => r(result), 600)) // long enough to see "Moving…"
+      case 'last_move': return state === 'lastmove' && !undone ? 91 : 0
       case 'undo': // ~400 ms so a second click can be tried; the count is how many undos ran
+        undone = true
         ;(window as any).__undoCalls = ((window as any).__undoCalls ?? 0) + 1
         return new Promise((r) => setTimeout(() => r({ restored: result.moved, skipped: state === 'skips' ? skips(120) : [] }), 400))
       default: throw new Error(`mock: no command ${cmd}`)

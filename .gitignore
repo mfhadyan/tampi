@@ -9,6 +9,8 @@ node_modules/
 /calibration/pairs-todo.csv
 /calibration/round*/
 /.superpowers/
+/docs/superpowers/
 /ui/dist/
 /src-tauri/gen/
 *.onnx
+.DS_Store

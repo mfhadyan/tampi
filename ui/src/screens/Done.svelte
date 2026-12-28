@@ -4,18 +4,17 @@
   import { count, fileName, files, shortPath } from '../lib/format'
   import Confirm from '../components/Confirm.svelte'
 
-  // result is null after a failed move: `error` is then the one line to show, and Undo is the way back.
-  let { dataset, result, dest, error = '', moving = $bindable(false), onrescan }: { dataset: Dataset; result: ApplyResult | null; dest: string; error?: string; moving?: boolean; onrescan: (d: Dataset) => void } = $props()
+  // A move that stopped early has result.error. result is null only when the move could not start: `error` is then the line to show.
+  let { dataset, result, dest, error = '', moving = $bindable(false), onhome, onrescan }: { dataset: Dataset; result: ApplyResult | null; dest: string; error?: string; moving?: boolean; onhome: () => void; onrescan: (d: Dataset) => void } = $props()
 
   let confirm: ReturnType<typeof Confirm>
   let busy = $state(false) // one Undo (or Scan again) at a time: a second click cannot ask or run again
   let restored = $state<{ n: number; skipped: Skip[] } | null>(null)
   let problem = $state('')
 
-  const failed = $derived(result === null)
-  const showScan = $derived(!failed || restored !== null)
+  const failed = $derived(result === null || result.error !== null)
   const skipped = $derived(restored ? restored.skipped : (result?.skipped ?? []))
-  const line = $derived(restored ? `from ${shortPath(dest)}` : result ? `to ${shortPath(dest)} · ${count(result.images_left)} images left` : '')
+  const line = $derived(restored ? `from ${shortPath(dest)}` : result?.moved || !failed ? `${failed ? `${files(result!.moved)} moved ` : ''}to ${shortPath(dest)} · ${count(result!.images_left)} images left` : '')
   const shown = $derived(problem || (failed && !restored ? error : ''))
 
   async function run(job: () => Promise<void>) {
@@ -33,7 +32,7 @@
 
   const doUndo = () =>
     run(async () => {
-      if (!(await confirm.ask(undoAsk(result ? result.moved : null)))) return
+      if (!(await confirm.ask(undoAsk(result!.moved)))) return
       moving = true // the window must not close while files are put back
       try {
         const r = await undo(dest)
@@ -47,7 +46,7 @@
 </script>
 
 <div class="done">
-  <div class="big num">{restored ? `${files(restored.n)} restored` : result ? `${files(result.moved)} moved` : 'Moving stopped'}</div>
+  <div class="big num">{restored ? `${files(restored.n)} restored` : failed ? 'Moving stopped' : `${files(result!.moved)} moved`}</div>
   {#if line}<p class="dline" title={dest}>{line}</p>{/if}
   {#if shown}<p class="err" role="alert">{shown}</p>{/if}
   {#if result?.warning && !restored}<p class="dline">{result.warning}</p>{/if}
@@ -58,15 +57,12 @@
       <ul>{#each skipped as s (s.path)}<li><span class="fn" title={s.path}>{fileName(s.path)}</span><span class="why">{s.reason}</span></li>{/each}</ul>
     </div>
   {/if}
+  {#if !failed && !restored && result!.moved > 0}<p class="dline">A second scan can find more, because some photos only match once others are moved.</p>{/if}
   <div class="row2">
-    {#if showScan}
-      <button type="button" class="btn primary" disabled={busy} onclick={scanAgain}>Scan again</button>
-      <button type="button" class="btn secondary" disabled={busy} onclick={openFolder}>Open folder</button>
-      <button type="button" class="btn ghost" disabled={busy || restored !== null} onclick={doUndo}>Undo</button>
-    {:else}
-      <button type="button" class="btn primary" disabled={busy} onclick={doUndo}>Undo</button>
-      <button type="button" class="btn secondary" disabled={busy} onclick={openFolder}>Open folder</button>
-    {/if}
+    <button type="button" class="btn primary" disabled={busy} onclick={scanAgain}>Scan again</button>
+    <button type="button" class="btn secondary" disabled={busy} title="Opens the folder the extras were moved to." onclick={openFolder}>Open folder</button>
+    {#if result?.can_undo}<button type="button" class="btn ghost" disabled={busy || restored !== null} title="Puts the moved files back in the dataset. Asks first." onclick={doUndo}>Undo</button>{/if}
+    <button type="button" class="btn ghost" disabled={busy} onclick={onhome}>Home</button>
   </div>
 </div>
 <Confirm bind:this={confirm} />

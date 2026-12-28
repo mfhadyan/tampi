@@ -87,12 +87,17 @@ pub fn group_rows(report: &RunReport, group: &Group, keeper: usize) -> Result<Ve
 
     let mut others: Vec<usize> = group.members.iter().copied().filter(|&m| m != keeper).collect();
     others.sort_by(|&a, &b| report.images[a].rel_path.cmp(&report.images[b].rel_path));
+    // The keeper's scores by the other image: a scan of every pair per member is cubic in the group's size.
+    let scores: HashMap<usize, _> = group
+        .pairs
+        .iter()
+        .filter(|p| p.a == keeper || p.b == keeper)
+        .map(|p| (if p.a == keeper { p.b } else { p.a }, p))
+        .collect();
     for m in others {
         let (a, b) = (m.min(keeper), m.max(keeper));
-        let pair = group
-            .pairs
-            .iter()
-            .find(|p| p.a == a && p.b == b)
+        let pair = scores
+            .get(&m)
             .ok_or_else(|| Error::Cleanup(format!("group {} has no score for images {a} and {b}", group.id)))?;
         let rec = &report.images[m];
         let action = if !group.cross_class && thresholds.accepts(pair.cosine, pair.hamming) {
