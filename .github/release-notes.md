@@ -6,6 +6,11 @@ Tampi finds near-duplicate photos on your own computer and moves the extras to a
 - The scan cache from 1.0.0 is rebuilt, so the first scan of a folder takes as long as a new one.
 - Review marks the pairs you have moved down past: they turn grey and say Reviewed, and the list shows how many you have reviewed.
 - Space shows the pair large across the whole window.
+- Clearer wording: each setting says what it does, and Review shows where the files will go before you move them.
+- Undo last move is now on the Setup screen too, so you can undo after leaving the Done screen.
+- Images that could not be read are listed in Review, with the reason.
+- If a move stops partway, the app says how many files moved and lets you undo them.
+- An image that needs more than 512 MB of memory to open (about 1 GB for a JPEG) is skipped instead of using up the computer's memory.
 
 ## Downloads
 

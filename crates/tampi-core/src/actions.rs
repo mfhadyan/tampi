@@ -171,14 +171,13 @@ fn interrupted(plan: &Plan, outcome: &ApplyOutcome, log: &Path, e: &Error) -> Er
         }
     }
     if outcome.moved > 0 {
-        // Rebuilt from its components, so a trailing separator cannot escape the closing quote in a shell.
-        let dest: PathBuf = plan.dest.components().collect();
-        msg += &format!(
-            "; {} files were moved before this error; log: {}; undo with: tampi-bench undo \"{}\"",
-            outcome.moved,
-            log.display(),
-            dest.display()
-        );
+        return Error::Interrupted {
+            cause: msg,
+            moved: outcome.moved,
+            log: log.to_path_buf(),
+            // Rebuilt from its components, which drops a trailing separator.
+            dest: plan.dest.components().collect(),
+        };
     }
     Error::Cleanup(msg)
 }
@@ -312,7 +311,7 @@ struct LoggedMove {
 /// folder than `dest` (the duplicates folder was moved or renamed since), when no logged file is at either its new or
 /// its original path, or when the record or a folder cannot be written.
 pub fn undo(dest: &Path) -> Result<UndoOutcome> {
-    let log_path = find_log(dest)?;
+    let log_path = latest_log(dest)?.ok_or_else(|| Error::Cleanup(format!("nothing to undo in {}", dest.display())))?;
     let moves = read_log(&log_path)?;
     check_moves_inside(dest, &log_path, &moves)?;
     // `dest` can still be a parent of the logged folder, which check_moves_inside lets through. Then every file
@@ -395,14 +394,32 @@ fn revert_restore(mv: &LoggedMove, record_error: &Error) -> Error {
     }
 }
 
+/// The newest move that can still be undone in a duplicates folder.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Batch {
+    pub log: PathBuf,
+    /// Logged files that are still in the duplicates folder and whose original place is free.
+    pub files: usize,
+}
+
+/// The batch [`undo`] would put back, or `None` when no log is open.
+///
+/// # Errors
+/// Returns an error when the logs cannot be listed or the newest one is malformed.
+pub fn last_batch(dest: &Path) -> Result<Option<Batch>> {
+    let Some(log) = latest_log(dest)? else { return Ok(None) };
+    let back = |mv: &&LoggedMove| matches!((exists(&mv.new), exists(&mv.original)), (Ok(true), Ok(false)));
+    let files = read_log(&log)?.iter().filter(back).count();
+    Ok(Some(Batch { log, files }))
+}
+
 /// The newest log in `dest/.tampi` that has no record yet. Names sort in time order, and `log-X.csv` sorts
-/// before `log-X_1.csv`.
-fn find_log(dest: &Path) -> Result<PathBuf> {
-    let nothing = || Error::Cleanup(format!("nothing to undo in {}", dest.display()));
+/// before `log-X_1.csv`. `None` when there is no such log.
+pub fn latest_log(dest: &Path) -> Result<Option<PathBuf>> {
     let dir = state_dir(dest);
     let entries = match std::fs::read_dir(&dir) {
         Ok(entries) => entries,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Err(nothing()),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
         Err(source) => return Err(Error::Io { path: dir, source }),
     };
     let mut names = Vec::new();
@@ -418,10 +435,10 @@ fn find_log(dest: &Path) -> Result<PathBuf> {
         let log = dir.join(name);
         let marker = log.with_extension("undone.csv");
         if !exists(&marker).map_err(|source| Error::Io { path: marker, source })? {
-            return Ok(log);
+            return Ok(Some(log));
         }
     }
-    Err(nothing())
+    Ok(None)
 }
 
 /// Reads and checks every row of `log`: the header, then 7 fields per row, method `move`, absolute paths.
@@ -708,13 +725,26 @@ mod tests {
         let f = fixture_groups(&[&["a/x.jpg", "a/y.jpg"], &["b/p.jpg", "b/q.jpg"]]);
         std::fs::create_dir_all(f.dest()).unwrap();
         std::fs::write(f.dest().join("b"), b"a file where a class folder should be").unwrap();
-        let Err(Error::Cleanup(msg)) = apply(&f.plan) else { panic!("expected a cleanup error") };
+        let msg = apply(&f.plan).unwrap_err().to_string();
         let [log] = logs(&f.dest()).try_into().unwrap();
         assert!(msg.contains("1 files were moved before this error"), "{msg}");
         assert!(msg.contains(&format!("log: {}", log.display())), "{msg}");
         assert!(msg.contains(&format!("undo with: tampi-bench undo \"{}\"", f.dest().display())), "{msg}");
         assert!(f.dest().join("a").join("y.jpg").is_file());
         assert!(f.root().join("b").join("q.jpg").is_file());
+    }
+
+    #[test]
+    fn last_batch_counts_the_files_undo_can_put_back() {
+        let f = fixture_groups(&[&["a/x.jpg", "a/y.jpg", "a/w.jpg"]]);
+        assert_eq!(last_batch(&f.dest()).unwrap(), None);
+        let log = apply(&f.plan).unwrap().log_path.unwrap();
+        assert_eq!(last_batch(&f.dest()).unwrap(), Some(Batch { log: log.clone(), files: 2 }));
+        // One file is back by hand, so only the other one is left to undo.
+        std::fs::rename(f.dest().join("a").join("y.jpg"), f.root().join("a").join("y.jpg")).unwrap();
+        assert_eq!(last_batch(&f.dest()).unwrap(), Some(Batch { log, files: 1 }));
+        undo(&f.dest()).unwrap();
+        assert_eq!(last_batch(&f.dest()).unwrap(), None);
     }
 
     #[test]

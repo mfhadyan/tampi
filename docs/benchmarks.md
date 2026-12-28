@@ -297,8 +297,7 @@ Machine W1 (as M0), release build, Fast mode, `tampi-bench run` with no
 cache, model `dinov3-vits16-cls-160-v1` (160 px input, JPEGs of 1,024 px or
 more decoded at a reduced scale). Each folder was run three times with files
 already in the OS cache. The first run is a warm-up and is dropped; the table
-shows the mean of the other two. Spec:
-`docs/superpowers/specs/2026-12-11-scan-speed-design.md`.
+shows the mean of the other two.
 
 ### Goals
 

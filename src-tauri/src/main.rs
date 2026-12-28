@@ -20,6 +20,7 @@ macro_rules! handlers {
             commands::swap,
             commands::apply,
             commands::undo,
+            commands::last_move,
             commands::model,
             commands::open_dataset,
             commands::recent,

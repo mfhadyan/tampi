@@ -5,6 +5,7 @@ use std::sync::Arc;
 use std::sync::atomic::Ordering;
 
 use serde::{Deserialize, Serialize};
+use tampi_core::actions;
 use tampi_core::fsutil::join_rel;
 use tampi_core::keeper::KeepRule;
 use tampi_core::onnx::OnnxEncoder;
@@ -155,6 +156,12 @@ pub async fn apply(app: AppHandle) -> CmdResult<ApplyResult> {
 #[tauri::command(rename_all = "snake_case")]
 pub async fn undo(app: AppHandle, dest: String) -> CmdResult<UndoResult> {
     blocking(app, move |_| Session::undo_dest(&PathBuf::from(dest))).await
+}
+
+/// How many files Undo would put back from `dest`; 0 when there is nothing to undo.
+#[tauri::command(rename_all = "snake_case")]
+pub async fn last_move(dest: String) -> CmdResult<usize> {
+    off_main(move || plain(actions::last_batch(&PathBuf::from(dest))).map(|b| b.map_or(0, |b| b.files))).await
 }
 
 #[tauri::command(rename_all = "snake_case")]

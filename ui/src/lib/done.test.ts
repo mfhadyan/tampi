@@ -1,11 +1,15 @@
 import { expect, test } from 'vitest'
-import { MOVING_LINE, closeAsk, closeStep, undoAsk } from './done'
+import { MOVING_LINE, closeAsk, closeStep, undoAsk, undoneLine } from './done'
 
-test('undoAsk names the count, or the moved files after a failed move', () => {
+test('undoAsk names the count', () => {
   expect(undoAsk(1).title).toBe('Put back 1 file?')
   expect(undoAsk(1234).title).toBe('Put back 1,234 files?')
-  expect(undoAsk(null).title).toBe('Put back the moved files?')
   expect(undoAsk(5)).toMatchObject({ body: 'They return to the dataset. Nothing is deleted.', confirm: 'Undo', cancel: 'Cancel' })
+})
+
+test('undoneLine says what came back and why anything did not', () => {
+  expect(undoneLine({ restored: 3, skipped: [] })).toBe('3 files put back.')
+  expect(undoneLine({ restored: 1, skipped: [{ path: 'a/b.jpg', reason: 'another file has its name' }] })).toBe('1 file put back. 1 not put back: another file has its name.')
 })
 
 test('closeAsk asks only on Review with unapplied edits', () => {

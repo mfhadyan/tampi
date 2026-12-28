@@ -1,7 +1,14 @@
 import { expect, test } from 'vitest'
-import { count, estimate, fileName, files, pct, shortPath, timeLeft } from './format'
+import { className, count, images, estimate, fileName, files, pct, shortPath, timeLeft } from './format'
+
+test('className names the photos that are in no subfolder', () => {
+  expect(className('(root)')).toBe('Not in a subfolder')
+  expect(className('Blast')).toBe('Blast')
+})
 
 test('format', () => {
+  expect(images(1)).toBe('1 image')
+  expect(images(7715)).toBe('7,715 images')
   expect(count(7715)).toBe('7,715')
   expect(pct(0.855)).toBe('85.5%')
   expect(files(1)).toBe('1 file')

@@ -35,6 +35,8 @@
   async function run() {
     try {
       await startScan({ root: dataset.root, classes: settings.classes, mode: settings.mode }, (p) => {
+        // A cancel sent before the scan had started is reset by that start. Progress after a cancel means it was lost.
+        if (cancelled) cancelScan().catch(() => {})
         done = p.done
         total = p.total
         phase = p.phase
@@ -80,7 +82,7 @@
   }
 
   async function cancel() {
-    if (needsConfirm(active()) && !(await confirm.ask({ title: 'Stop scanning?', body: 'The images read so far are lost.', confirm: 'Stop', cancel: 'Keep scanning' }))) return
+    if (needsConfirm(active()) && !(await confirm.ask({ title: 'Stop scanning?', body: 'Your photos are not changed. There will be no results to review.', confirm: 'Stop', cancel: 'Keep scanning' }))) return
     try {
       await cancelScan()
       cancelled = true
@@ -101,6 +103,7 @@
   <div class="strip">{#each strip as p (p)}<img src={imageUrl(p)} alt="" />{/each}</div>
 </div>
 <div class="foot">
+  <span class="hint">Tampi is only reading your photos. Nothing moves until you review.</span>
   <span class="grow"></span>
   <button type="button" class="btn ghost" disabled={comparing} onclick={cancel}>Cancel</button>
   <button type="button" class="btn secondary" disabled={comparing} onclick={togglePause}>{paused ? 'Resume' : 'Pause'}</button>

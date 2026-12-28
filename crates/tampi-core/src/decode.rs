@@ -43,6 +43,9 @@ pub fn load_rgb(bytes: &[u8]) -> Result<RgbImage> {
     }
     match std::panic::catch_unwind(AssertUnwindSafe(|| load_rgb_inner(bytes))) {
         Ok(Ok(img)) => Ok(img),
+        Ok(Err(image::ImageError::Limits(_))) => {
+            Err(Error::Decode("too large: it needs more than 512 MB of memory".into()))
+        }
         Ok(Err(e)) => Err(Error::Decode(e.to_string())),
         Err(panic) => {
             let msg = panic
@@ -117,6 +120,8 @@ fn jpeg_is_complete(bytes: &[u8]) -> bool {
 fn load_rgb_inner(bytes: &[u8]) -> image::ImageResult<RgbImage> {
     let mut decoder = ImageReader::new(Cursor::new(bytes)).with_guessed_format()?.into_decoder()?;
     let orientation = decoder.orientation()?;
+    // `ImageReader::decode` checks this itself; `from_decoder` does not, and a small file can claim gigabytes.
+    image::Limits::default().reserve(decoder.total_bytes())?;
     let mut img = DynamicImage::from_decoder(decoder)?;
     img.apply_orientation(orientation);
     if !img.color().has_alpha() {
@@ -167,6 +172,11 @@ fn decode_jpeg_scaled(bytes: &[u8]) -> Option<Decoded> {
         dec.read_info().ok()?;
         let info = dec.info()?;
         if u32::from(info.width.max(info.height)) < 2 * SMALL_MAX_SIDE {
+            return None;
+        }
+        // A progressive JPEG buffers its full size even when scaled. 1 GB still passes a 200 MP phone photo; a
+        // larger one goes to the full path, which refuses it.
+        if u64::from(info.width) * u64::from(info.height) * 3 > 1 << 30 {
             return None;
         }
         let (w, h) = dec.scale(SMALL_MAX_SIDE as u16, SMALL_MAX_SIDE as u16).ok()?;
@@ -223,6 +233,27 @@ mod tests {
         assert_eq!(fit_within(3000, 4000, 512), (384, 512));
         assert_eq!(fit_within(1024, 5, 512), (512, 3)); // 2.5 rounds half up
         assert_eq!(fit_within(5000, 1, 512), (512, 1)); // never 0
+    }
+
+    /// A PNG that is only a header claiming `w` x `h` RGB pixels; `crc` is that header's checksum.
+    fn png_header(w: u32, h: u32, crc: u32) -> Vec<u8> {
+        let mut b = b"\x89PNG\r\n\x1a\n\0\0\0\x0dIHDR".to_vec();
+        b.extend([w.to_be_bytes(), h.to_be_bytes()].concat());
+        b.extend([8, 2, 0, 0, 0]);
+        b.extend(crc.to_be_bytes());
+        b.extend(b"\0\0\0\x10IDAT");
+        b
+    }
+
+    #[test]
+    fn refuses_an_image_too_large_for_memory_before_decoding_it() {
+        // 14,000 x 14,000 RGB is 588 MB. 100 megapixels (300 MB) is a real camera size and must pass the check;
+        // it then fails only because this file has no pixels.
+        let err = |b: &[u8]| decode_bytes(b).unwrap_err().to_string();
+        let big = err(&png_header(14_000, 14_000, 0x2bb9623e));
+        assert!(big.contains("too large"), "{big}");
+        let photo = err(&png_header(11_600, 8_700, 0x4b6f4497));
+        assert!(!photo.contains("too large"), "{photo}");
     }
 
     #[test]

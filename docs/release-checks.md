@@ -1,6 +1,6 @@
 # Release checks
 
-These are the checks run on the installers that GitHub Actions built for v1.0.0 and v1.1.0, before each release was published. The plan for the v1.0.0 checks is Task 6 and Task 7 of `docs/superpowers/plans/2026-12-12-v1-release.md`; v1.1.0 repeats the Windows ones and adds what changed.
+These are the checks run on the installers that GitHub Actions built for v1.0.0 and v1.1.0, before each release was published. v1.1.0 repeats the Windows checks from v1.0.0 and adds what changed.
 
 ## Windows
 

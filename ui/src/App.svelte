@@ -19,13 +19,13 @@
   let result = $state<ApplyResult | null>(null)
   let reviewData = $state<ReviewData | null>(null) // set by Scanning, read by Review
   let changes = $state(0) // Review's unapplied edits; the close-window prompt (Task 13) asks when above 0
-  let moving = $state(false) // Review's Move or Done's Undo is running: the window must not close
+  let moving = $state(false) // Review's Move or an Undo on Done or Setup is running: the window must not close
   let note = $state('') // one line shown when a close was refused
   $effect(() => {
     if (!moving) note = ''
   })
   let review = $state<ReturnType<typeof Review>>()
-  let dest = $state('') // where a move went: Done's Undo needs it even when the move failed part-way
+  let dest = $state('') // where a move went, or was meant to go
   let homeReady = $state(false)
   // One plain line: a scan or review error for the Setup footer, or a failed move for Done.
   let error = $state('')
@@ -89,7 +89,7 @@
       import('./lib/dev-mock').then((m) => {
         ;[dataset, settings, result, reviewData, screen] = [m.dataset, m.settings, m.result, m.reviewData(), q as Screen]
         dest = m.result.dest
-        if (new URLSearchParams(location.search).get('state') === 'failed') [result, error] = [null, 'Could not move Blast/Blast_1000.jpg: the file is open in another program. 3 files were moved before this error.']
+        if (new URLSearchParams(location.search).get('state')?.startsWith('failed')) error = m.result.error!
         if (new URLSearchParams(location.search).get('state') === 'moving') moving = true // then tampiClose() shows the refusal line
         if (new URLSearchParams(location.search).get('state') === 'footererr') error = 'Could not start the scan: the model failed to load.'
       })
@@ -103,16 +103,16 @@
     {#if screen === 'home'}
       <Home onopen={opened} bind:ready={homeReady} />
     {:else if screen === 'setup' && dataset}
-      <Setup {dataset} bind:settings {error} onback={() => (screen = 'home')} onscan={() => { error = ''; screen = 'scanning' }} />
+      <Setup {dataset} bind:settings bind:moving {error} onrescan={rescanned} onback={() => (screen = 'home')} onscan={() => { error = ''; screen = 'scanning' }} />
     {:else if screen === 'scanning' && dataset}
       <Scanning {dataset} {settings} oncancel={() => (screen = 'setup')} ondone={(d) => { reviewData = d; screen = 'review' }} onerror={(m) => { error = m; screen = 'setup' }} />
     {:else if screen === 'review' && dataset && reviewData}
       <Review bind:this={review} {dataset} data={reviewData} bind:settings bind:changes bind:moving
         onback={() => { changes = 0; screen = 'setup' }}
-        onmoved={(r) => { changes = 0; moving = false; result = r; dest = r.dest; error = ''; screen = 'done' }}
+        onmoved={(r) => { changes = 0; moving = false; result = r; dest = r.dest; error = r.error?.split('\n')[0] ?? ''; screen = 'done' }}
         onfailed={(m) => { changes = 0; moving = false; result = null; dest = reviewData!.dest; error = m; screen = 'done' }} />
     {:else if screen === 'done' && dataset}
-      <Done {dataset} {result} {dest} {error} bind:moving onrescan={rescanned} />
+      <Done {dataset} {result} {dest} {error} bind:moving onhome={() => { error = ''; screen = 'home' }} onrescan={rescanned} />
     {/if}
   </main>
 {/if}

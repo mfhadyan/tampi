@@ -1,14 +1,16 @@
 <script lang="ts">
   import { tick } from 'svelte'
   import { apply, imageUrl, review, setStays, swap, type ApplyResult, type Dataset, type ReviewData, type Row, type Sensitivity, type Settings } from '../lib/api'
-  import { count, files } from '../lib/format'
+  import { className, count, files } from '../lib/format'
   import { dropFocus, keyAct } from '../lib/keys'
   import { changeCount, counts, defaultView, leave, list, PAGE_SIZE, PAGE_SIZES, pageCount, pageFirst, pageOf, pageRows, pairKey, replaceGroup, replaceRow, restRows, step, swapNote, type View } from '../lib/review'
+  import { baseName } from '../lib/setup'
   import Confirm from '../components/Confirm.svelte'
   import Info from '../components/Info.svelte'
   import LargeView from '../components/LargeView.svelte'
   import PairRow from '../components/PairRow.svelte'
   import Segmented from '../components/Segmented.svelte'
+  import Unreadable from '../components/Unreadable.svelte'
 
   let { dataset, data, settings = $bindable(), changes = $bindable(0), moving = $bindable(false), onback, onmoved, onfailed }: {
     dataset: Dataset; data: ReviewData; settings: Settings; changes?: number; moving?: boolean
@@ -61,7 +63,7 @@
   }
 
   const oneLine = (e: unknown) => String(e).split('\n')[0]
-  const title = (v: View) => (v.kind === 'lookalikes' ? 'Look-alikes' : v.kind === 'all' ? 'All pairs' : v.name)
+  const title = (v: View) => (v.kind === 'lookalikes' ? 'Check these first' : v.kind === 'all' ? 'All pairs' : className(v.name))
   const same = (a: View, b: View) => a.kind === b.kind && (a.kind !== 'class' || a.name === (b as typeof a).name)
 
   function load(d: ReviewData) {
@@ -137,7 +139,7 @@
   // An edit still in flight lands first, so it is counted (and asked about), never dropped silently.
   async function discard() {
     while (editing) await editing
-    return n === 0 || confirm.ask({ title: `Discard ${count(n)} ${n === 1 ? 'change' : 'changes'}?`, body: 'Your Keep both and Swap edits will be lost.', confirm: 'Discard', cancel: 'Keep editing' })
+    return n === 0 || confirm.ask({ title: `Discard ${count(n)} ${n === 1 ? 'change' : 'changes'}?`, body: 'The choices you made on these pairs will be lost.', confirm: 'Discard', cancel: 'Keep editing' })
   }
 
   async function pick(v: Sensitivity) {
@@ -213,31 +215,32 @@
 
 <div class="rtop">
   <button type="button" class="btn ghost sm" disabled={busy !== ''} onclick={back}>Back</button>
-  <span class="t">{dataset.name}</span>
-  <span class="c num">{count(groups)} groups · {count(c.moves)} to move{c.stays > 0 ? ` · ${count(c.stays)} stay` : ''}</span>
-  {#if c.stays > 0}<Info label="About files that stay" text="These only match the kept photo through another photo, so they stay. Scan again after moving finds the real duplicates among them." />{/if}
+  <span class="t" title={dataset.root}>{dataset.name}</span>
+  <span class="c num">{count(groups)} groups · {count(c.moves)} to move{c.stays > 0 ? ` · ${count(c.stays)} unsure` : ''}</span>
+  <Info label="About these numbers" text={`A group is a set of photos that look like duplicates. One stays and the others move.${c.stays > 0 ? ' Unsure photos stay too: they only match the kept photo through another photo. Scan again after moving finds the real duplicates among them.' : ''}`} />
+  {#if data.unreadable.length}<Unreadable items={data.unreadable} />{/if}
   <span class="grow"></span>
   <Info label="About sensitivity" text="Changing this regroups at once, without scanning again." />
   <Segmented legend="Sensitivity" name="review-sensitivity" bind:value={() => sens, pick} width="252px" disabled={busy !== ''} options={[{ value: 'strict', label: 'Strict' }, { value: 'balanced', label: 'Balanced' }, { value: 'loose', label: 'Loose' }]} />
 </div>
 <div class="qa">
   <nav class="side" aria-label="Pairs">
-    <button type="button" disabled={busy !== ''} aria-current={view.kind === 'lookalikes' ? 'page' : undefined} onclick={() => go({ kind: 'lookalikes' })}><span class="nm">Look-alikes</span><span class="n">{count(c.lookalikes)}</span></button>
+    <button type="button" disabled={busy !== ''} aria-current={view.kind === 'lookalikes' ? 'page' : undefined} onclick={() => go({ kind: 'lookalikes' })}><span class="nm">Check these first</span><span class="n">{count(c.lookalikes)}</span></button>
     <button type="button" disabled={busy !== ''} aria-current={view.kind === 'all' ? 'page' : undefined} onclick={() => go({ kind: 'all' })}><span class="nm">All pairs</span><span class="n">{count(c.all)}</span></button>
     {#if c.classes.length}<p class="h3">Classes</p>{/if}
     {#each c.classes as [name, k] (name)}
       {@const v = { kind: 'class' as const, name }}
-      <button type="button" disabled={busy !== ''} aria-current={same(view, v) ? 'page' : undefined} onclick={() => go(v)}><span class="nm">{name}</span><span class="n">{count(k)}</span></button>
+      <button type="button" disabled={busy !== ''} aria-current={same(view, v) ? 'page' : undefined} onclick={() => go(v)}><span class="nm">{className(name)}</span><span class="n">{count(k)}</span></button>
     {/each}
   </nav>
   <div class="queue" bind:this={queue}>
     {#if c.all === 0}
-      <p class="empty">No duplicates found.</p>
-      <button type="button" class="btn secondary" disabled={busy !== ''} onclick={onback}>New scan</button>
+      <p class="empty">No duplicates found.{sens === 'loose' ? '' : ' Loose, at the top right, finds more.'}</p>
+      <button type="button" class="btn secondary" disabled={busy !== ''} onclick={onback}>Back to settings</button>
     {:else}
       <div class="qhead">
         <h3>{title(view)}</h3>
-        {#if view.kind === 'lookalikes'}<Info label="About look-alikes" text="These look alike, but their pixels differ. Every mistake in your labelled pairs was in this list, so check from the top until mistakes stop showing up." />{/if}
+        {#if view.kind === 'lookalikes'}<Info label="About the pairs to check first" text="These look alike, but their pixels differ. Mistakes are most likely here: in the author's test, every wrong pair was in this list. The least similar come first, so check from the top until mistakes stop showing up." />{/if}
         <span class="seen-n num">{count(reviewed)} of {count(shown.length)} reviewed</span>
         <span class="grow"></span>
         <span class="lbl" aria-hidden="true">Per page</span>
@@ -251,7 +254,7 @@
       {#if rest.length > 0 && page === pages}
         <div class="rest">
           <span class="thumbs">{#each rest.slice(0, 5) as r (pairKey(r))}<img src={imageUrl(r.src)} alt="" loading="lazy" decoding="async" />{/each}</span>
-          <span><b>{count(rest.length)} more {rest.length === 1 ? 'pair' : 'pairs'}</b> · matching pixels · moved with the rest</span>
+          <span><b>{count(rest.length)} more {rest.length === 1 ? 'pair' : 'pairs'}</b> · almost identical · these move too</span>
           <span class="grow"></span>
           <button type="button" class="btn secondary sm" disabled={busy !== ''} onclick={() => show({ kind: 'all' })}>Show them</button>
         </div>
@@ -267,9 +270,10 @@
   </div>
 </div>
 <div class="foot">
-  <span class="hint"><span><span class="kbd">↑</span> <span class="kbd">↓</span> pair</span>{#if pages > 1}<span><span class="kbd">PgUp</span> <span class="kbd">PgDn</span> page</span>{/if}<span><span class="kbd">K</span> keep both</span><span><span class="kbd">S</span> swap</span><span><span class="kbd">Space</span> view large</span></span>
+  <span class="hint"><span><span class="kbd">↑</span> <span class="kbd">↓</span> pair</span>{#if pages > 1}<span><span class="kbd">PgUp</span> <span class="kbd">PgDn</span> page</span>{/if}<span><span class="kbd">K</span> keep both</span><span><span class="kbd">S</span> keep the other</span><span><span class="kbd">Space</span> view large</span></span>
   <span class="grow err" role="alert">{error}</span>
   {#if c.keptBack > 0}<span class="hint num">{count(c.keptBack)} kept back</span>{/if}
+  {#if c.moves > 0}<span class="dest" title={settings.dest}><span>To {baseName(settings.dest)}</span><span>You can undo this</span></span>{/if}
   <button type="button" class="btn primary" disabled={c.moves === 0 || busy !== ''} onclick={move}>{busy === 'move' ? 'Moving…' : `Move ${files(c.moves)}`}</button>
 </div>
 <Confirm bind:this={confirm} />

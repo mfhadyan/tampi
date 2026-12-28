@@ -1,7 +1,7 @@
 <script lang="ts">
   import { tick } from 'svelte'
   import { imageUrl, type Row } from '../lib/api'
-  import { fileName, pct } from '../lib/format'
+  import { className, fileName, pct } from '../lib/format'
 
   let dialog: HTMLDialogElement
   let row = $state<Row | null>(null)
@@ -16,7 +16,7 @@
 <!-- Esc closes a modal dialog natively. -->
 <dialog bind:this={dialog} class="large" aria-labelledby="large-title">
   {#if row}
-    <h2 id="large-title"><span class="sim">{pct(row.cosine)} similar</span> · {row.class}</h2>
+    <h2 id="large-title"><span class="sim">{pct(row.cosine)} similar</span> · {className(row.class)}</h2>
     <div class="pair">
       <figure>
         <div class="frame"><img src={imageUrl(row.keeper_src)} alt="Kept: {fileName(row.keeper)}" decoding="async" /></div>
